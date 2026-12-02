@@ -803,9 +803,13 @@
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         showNotice(t(noticeKey, values));
       }
+      function closeExportMenu() {
+        $("#exportMenu").open = false;
+      }
       async function shareSvg() {
         const blob = createSvgBlob();
         if (typeof File !== "function") {
+          closeExportMenu();
           downloadSvg(blob, "shareUnavailableDownload");
           return;
         }
@@ -813,6 +817,7 @@
         try {
           file = new File([blob], svgFileName(), { type: "image/svg+xml" });
         } catch (error) {
+          closeExportMenu();
           downloadSvg(blob, "shareFailedDownload", {
             error: error?.message || String(error)
           });
@@ -820,34 +825,44 @@
         }
 
         const files = [file];
-        if (typeof navigator.share !== "function" ||
-            typeof navigator.canShare !== "function") {
+        if (typeof navigator.share !== "function") {
+          closeExportMenu();
           downloadSvg(blob, "shareUnavailableDownload");
           return;
         }
 
-        let canShareFiles;
-        try {
-          canShareFiles = navigator.canShare({ files });
-        } catch (error) {
-          downloadSvg(blob, "shareFailedDownload", {
-            error: error?.message || String(error)
-          });
-          return;
-        }
-        if (!canShareFiles) {
-          downloadSvg(blob, "shareUnavailableDownload");
-          return;
+        const shareData = {
+          files,
+          title: t("shareSvgTitle"),
+          text: t("shareSvgText")
+        };
+        if (typeof navigator.canShare === "function") {
+          let canShareFiles;
+          try {
+            canShareFiles = navigator.canShare(shareData);
+          } catch (error) {
+            closeExportMenu();
+            downloadSvg(blob, "shareFailedDownload", {
+              error: error?.message || String(error)
+            });
+            return;
+          }
+          if (!canShareFiles) {
+            closeExportMenu();
+            downloadSvg(blob, "shareUnavailableDownload");
+            return;
+          }
         }
 
         try {
-          await navigator.share({
-            files,
-            title: t("shareSvgTitle"),
-            text: t("shareSvgText")
-          });
+          await navigator.share(shareData);
+          closeExportMenu();
         } catch (error) {
-          if (error?.name === "AbortError") return;
+          closeExportMenu();
+          if (error?.name === "AbortError") {
+            showNotice(t("shareCancelled"), "warning");
+            return;
+          }
           downloadSvg(blob, "shareFailedDownload", {
             error: error?.message || String(error)
           });
@@ -1108,7 +1123,8 @@
       $("#printButton").addEventListener("click", () => window.print());
       const exportMenu = $("#exportMenu");
       exportMenu.addEventListener("click", event => {
-        if (event.target.closest(".export-option")) exportMenu.open = false;
+        const option = event.target.closest(".export-option");
+        if (option && option.id !== "shareSvgButton") exportMenu.open = false;
       });
       document.addEventListener("click", event => {
         if (exportMenu.open && !exportMenu.contains(event.target)) exportMenu.open = false;

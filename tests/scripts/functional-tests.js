@@ -890,6 +890,7 @@ describe("Functional | CraftWr.app web app", () => {
       name, Object.getOwnPropertyDescriptor(navigator, name)
     ]));
     let sharedData;
+    let menuOpenAtShare;
 
     try {
       Object.defineProperty(navigator, "canShare", {
@@ -898,18 +899,84 @@ describe("Functional | CraftWr.app web app", () => {
       });
       Object.defineProperty(navigator, "share", {
         configurable: true,
-        value: async data => { sharedData = data; }
+        value: async data => {
+          sharedData = data;
+          menuOpenAtShare = q("#exportMenu").open;
+        }
       });
 
       expect(q("#shareSvgButton").querySelector("svg").getAttribute("aria-hidden")).toBe("true");
       q("#exportMenu").open = true;
       q("#shareSvgButton").click();
-      expect(q("#exportMenu").open).toBeFalse();
       await waitFor(() => sharedData !== undefined, "system share request");
+      expect(menuOpenAtShare).toBeTrue();
+      await waitFor(() => !q("#exportMenu").open, "share menu close");
       expect(sharedData.files[0].name).toBe("craftwr-app-60x120cm.svg");
       expect(sharedData.files[0].type).toBe("image/svg+xml");
       expect(await sharedData.files[0].text()).toContain('viewBox="0 0 60 120"');
       expect(sharedData.title).toBe("CraftWr.app wrapping paper");
+    } finally {
+      for (const name of ["canShare", "share"]) {
+        const descriptor = originalDescriptors[name];
+        if (descriptor) Object.defineProperty(navigator, name, descriptor);
+        else delete navigator[name];
+      }
+    }
+  });
+
+  it("tries file sharing when navigator.canShare is unavailable", async () => {
+    const navigator = app.defaultView.navigator;
+    const originalDescriptors = Object.fromEntries(["canShare", "share"].map(name => [
+      name, Object.getOwnPropertyDescriptor(navigator, name)
+    ]));
+    let sharedData;
+
+    try {
+      Object.defineProperty(navigator, "canShare", { configurable: true, value: undefined });
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        value: async data => { sharedData = data; }
+      });
+
+      q("#exportMenu").open = true;
+      q("#shareSvgButton").click();
+      await waitFor(() => sharedData !== undefined, "file share without canShare");
+      expect(sharedData.files[0].type).toBe("image/svg+xml");
+    } finally {
+      for (const name of ["canShare", "share"]) {
+        const descriptor = originalDescriptors[name];
+        if (descriptor) Object.defineProperty(navigator, name, descriptor);
+        else delete navigator[name];
+      }
+    }
+  });
+
+  it("explains when Android sharing is cancelled or has no compatible targets", async () => {
+    const navigator = app.defaultView.navigator;
+    const originalDescriptors = Object.fromEntries(["canShare", "share"].map(name => [
+      name, Object.getOwnPropertyDescriptor(navigator, name)
+    ]));
+
+    try {
+      Object.defineProperty(navigator, "canShare", {
+        configurable: true,
+        value: () => true
+      });
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        value: async () => {
+          throw new app.defaultView.DOMException("No share targets available.", "AbortError");
+        }
+      });
+
+      q("#exportMenu").open = true;
+      q("#shareSvgButton").click();
+      await waitFor(
+        () => q("#noticeMessage").textContent ===
+          "Sharing was cancelled or no compatible app was available.",
+        "share cancellation notice"
+      );
+      expect(q("#notice").dataset.type).toBe("warning");
     } finally {
       for (const name of ["canShare", "share"]) {
         const descriptor = originalDescriptors[name];
