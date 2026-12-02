@@ -32,6 +32,9 @@ describe("Functional | CraftWr.app web app", () => {
 
   it("starts with the plain mood and a full-sized paper preview", () => {
     const logo = q(".brand-logo");
+    expect(q(".brand-link").getAttribute("href")).toBe("index.html");
+    expect(q(".topnote")).toBeNull();
+    expect(q(".eyebrow")).toBeNull();
     expect(logo.getAttribute("alt")).toBe("CraftWr.app");
     expect(logo.getAttribute("src")).toBe("assets/craftwr-app-logo.png");
     expect(logo.complete).toBeTrue();
@@ -49,6 +52,66 @@ describe("Functional | CraftWr.app web app", () => {
     expect(q("#backgroundControls").hidden).toBeTrue();
     expect(app.defaultView.getComputedStyle(q("#paper")).backgroundColor).toBe("rgb(216, 185, 143)");
     expect(q('[data-stock="kraft"]').getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("switches the interface and dynamic messages between English and Czech", () => {
+    const language = q("#languageSelect");
+    expect(app.documentElement.lang).toBe("en");
+
+    language.value = "cs";
+    language.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(app.documentElement.lang).toBe("cs");
+    expect(q("[data-i18n='heading']").textContent).toBe("Zabalte to po svém.");
+    expect(q("#dimensions").textContent).toBe("60,0 × 100,0 cm · náhled v měřítku");
+    expect(q("#zoomOutButton").getAttribute("aria-label")).toBe("Oddálit");
+
+    q("#paperLength").value = "10";
+    q("#paperLength").dispatchEvent(new Event("change", { bubbles: true }));
+    expect(q("#noticeMessage").textContent).toBe("Zadejte hodnotu od 20 do 500 cm.");
+    q("#dismissNotice").click();
+
+    language.value = "en";
+    language.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(app.documentElement.lang).toBe("en");
+    expect(q("[data-i18n='heading']").textContent).toBe("Make it a wrap.");
+  });
+
+  it("wraps localized preview actions on narrow screens", async () => {
+    const previousWidth = frame.style.width;
+    try {
+      frame.style.width = "390px";
+      await new Promise(resolve => app.defaultView.requestAnimationFrame(() =>
+        app.defaultView.requestAnimationFrame(resolve)
+      ));
+
+      expect(app.defaultView.getComputedStyle(q(".stage-head")).flexDirection).toBe("column");
+      expect(app.defaultView.getComputedStyle(q(".actions")).flexWrap).toBe("wrap");
+      expect(app.defaultView.getComputedStyle(q(".topbar-tools")).flexWrap).toBe("wrap");
+      expect(q("#fitWidthButton").scrollWidth).toBeLessThanOrEqual(q("#fitWidthButton").clientWidth);
+      const actions = q(".actions").getBoundingClientRect();
+      const outOfBounds = [...q(".actions").children].filter(child => {
+        const bounds = child.getBoundingClientRect();
+        return bounds.left < actions.left - 1 || bounds.right > actions.right + 1;
+      });
+      expect(outOfBounds).toEqual([]);
+    } finally {
+      frame.style.width = previousWidth;
+    }
+  });
+
+  it("groups download, share, and print in an accessible SVG dropdown", () => {
+    const menu = q("#exportMenu");
+    expect(menu.tagName).toBe("DETAILS");
+    expect(menu.querySelectorAll(".export-option")).toHaveSize(3);
+    expect(menu.open).toBeFalse();
+
+    q("#exportMenuTrigger").click();
+    expect(menu.open).toBeTrue();
+    app.body.dispatchEvent(new app.defaultView.KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true
+    }));
+    expect(menu.open).toBeFalse();
   });
 
   it("simulates white paper stock without adding a background to exported artwork", () => {
@@ -323,6 +386,19 @@ describe("Functional | CraftWr.app web app", () => {
     expect(q("#assetCount").textContent).toBe("1 added");
     expect(q("#pictureControls").hidden).toBeFalse();
     expect(q('[data-pattern="honeycomb"]').getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("translates controls and status for uploaded images", () => {
+    const language = q("#languageSelect");
+    language.value = "cs";
+    language.dispatchEvent(new Event("change", { bubbles: true }));
+
+    expect(q(".asset-info small").textContent).toBe("Původní obrázek");
+    expect(q(".asset .mini-btn").textContent).toBe("Odstranit pozadí");
+    expect(q(".asset .remove-btn").getAttribute("aria-label")).toBe("Odebrat test-sticker.png");
+
+    language.value = "en";
+    language.dispatchEvent(new Event("change", { bubbles: true }));
   });
 
   it("shows white image areas as kraft paper when using brown stock", async () => {
@@ -795,7 +871,9 @@ describe("Functional | CraftWr.app web app", () => {
       downloadName = this.download;
     });
 
+    q("#exportMenu").open = true;
     q("#downloadButton").click();
+    expect(q("#exportMenu").open).toBeFalse();
     expect(downloadUrl).toMatch(/^blob:/);
     const source = await (await fetch(downloadUrl)).text();
     expect(source).toContain('width="60cm"');
@@ -804,5 +882,152 @@ describe("Functional | CraftWr.app web app", () => {
     expect(source).not.toContain("<rect");
     expect(downloadName).toBe("craftwr-app-60x120cm.svg");
     app.defaultView.URL.revokeObjectURL(downloadUrl);
+  });
+
+  it("shares the SVG file using the browser's system share API", async () => {
+    const navigator = app.defaultView.navigator;
+    const originalDescriptors = Object.fromEntries(["canShare", "share"].map(name => [
+      name, Object.getOwnPropertyDescriptor(navigator, name)
+    ]));
+    let sharedData;
+
+    try {
+      Object.defineProperty(navigator, "canShare", {
+        configurable: true,
+        value: ({ files }) => files.length === 1 && files[0].type === "image/svg+xml"
+      });
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        value: async data => { sharedData = data; }
+      });
+
+      expect(q("#shareSvgButton").querySelector("svg").getAttribute("aria-hidden")).toBe("true");
+      q("#exportMenu").open = true;
+      q("#shareSvgButton").click();
+      expect(q("#exportMenu").open).toBeFalse();
+      await waitFor(() => sharedData !== undefined, "system share request");
+      expect(sharedData.files[0].name).toBe("craftwr-app-60x120cm.svg");
+      expect(sharedData.files[0].type).toBe("image/svg+xml");
+      expect(await sharedData.files[0].text()).toContain('viewBox="0 0 60 120"');
+      expect(sharedData.title).toBe("CraftWr.app wrapping paper");
+    } finally {
+      for (const name of ["canShare", "share"]) {
+        const descriptor = originalDescriptors[name];
+        if (descriptor) Object.defineProperty(navigator, name, descriptor);
+        else delete navigator[name];
+      }
+    }
+  });
+
+  it("downloads the SVG when system sharing is unavailable", async () => {
+    const navigator = app.defaultView.navigator;
+    const originalDescriptors = Object.fromEntries(["canShare", "share"].map(name => [
+      name, Object.getOwnPropertyDescriptor(navigator, name)
+    ]));
+    let downloadName = "";
+    spyOn(app.defaultView.HTMLAnchorElement.prototype, "click").and.callFake(function() {
+      downloadName = this.download;
+    });
+
+    try {
+      Object.defineProperty(navigator, "canShare", {
+        configurable: true,
+        value: () => false
+      });
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        value: async () => { throw new Error("System sharing should not be called."); }
+      });
+
+      q("#exportMenu").open = true;
+      q("#shareSvgButton").click();
+      await waitFor(() => downloadName.endsWith(".svg"), "SVG download fallback");
+      expect(downloadName).toBe("craftwr-app-60x120cm.svg");
+      expect(q("#noticeMessage").textContent)
+        .toBe("System sharing is not available for SVG files here. The file was downloaded instead.");
+    } finally {
+      for (const name of ["canShare", "share"]) {
+        const descriptor = originalDescriptors[name];
+        if (descriptor) Object.defineProperty(navigator, name, descriptor);
+        else delete navigator[name];
+      }
+    }
+  });
+
+  it("saves, updates, copies, loads, and deletes designs with uploaded images", async () => {
+    const storage = app.defaultView.CraftWrDesignStorage;
+    const prefix = `browser-test-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const names = [`${prefix} design`, `${prefix} updated`, `${prefix} copy`];
+    const originalConfirm = app.defaultView.confirm;
+    const canvas = app.createElement("canvas");
+    canvas.width = 4;
+    canvas.height = 4;
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#b83f43";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([blob], `${prefix}.png`, { type: "image/png" }));
+
+    try {
+      q("#imageUpload").files = transfer.files;
+      q("#imageUpload").dispatchEvent(new Event("change", { bubbles: true }));
+      await waitFor(() => q(".asset-info strong")?.textContent === `${prefix}.png`, "uploaded design image");
+      q('[data-motif="christmas"]').click();
+      q('[data-length="200"]').click();
+      q('[data-stock="white"]').click();
+      q("#openDesignManagerButton").click();
+      await waitFor(() => q("#designManagerDialog").open, "design manager");
+
+      q("#designName").value = names[0];
+      q("#saveDesignForm").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await waitFor(() => q("#designDialogStatus").textContent.includes("saved in this browser"), "design save");
+      const firstSaved = (await storage.list()).find(design => design.name === names[0]);
+      expect(firstSaved).toBeDefined();
+
+      q("#designName").value = names[1];
+      q("#saveDesignForm").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await waitFor(() => q("#designDialogStatus").textContent.includes("updated"), "design update");
+      const updated = (await storage.list()).find(design => design.name === names[1]);
+      expect(updated.id).toBe(firstSaved.id);
+
+      q("#designName").value = names[2];
+      q("#saveNewDesignButton").click();
+      await waitFor(() => [...q("#savedDesignList").querySelectorAll(".saved-design-info strong")]
+        .some(item => item.textContent === names[2]), "new design copy");
+      const copy = (await storage.list()).find(design => design.name === names[2]);
+      expect(copy.id).not.toBe(firstSaved.id);
+
+      q('[data-motif="hearts"]').click();
+      q('[data-length="100"]').click();
+      q('[data-stock="kraft"]').click();
+      app.defaultView.confirm = () => true;
+      const updatedRow = [...q("#savedDesignList").querySelectorAll(".saved-design")]
+        .find(item => item.querySelector("strong").textContent === names[1]);
+      updatedRow.querySelector('[data-design-action="load"]').click();
+      await waitFor(() => !q("#designManagerDialog").open, "loaded design");
+      expect(q(".motif-option.selected").dataset.motif).toBe("christmas");
+      expect(dimensions()).toContain("60.0 × 200.0 cm");
+      expect(app.querySelector(".asset-info strong").textContent).toBe(`${prefix}.png`);
+      expect(app.querySelector(".asset img").src).toMatch(/^data:image\/png/);
+
+      q("#openDesignManagerButton").click();
+      await waitFor(() => q("#designManagerDialog").open, "design manager after loading");
+      const copyRow = [...q("#savedDesignList").querySelectorAll(".saved-design")]
+        .find(item => item.querySelector("strong").textContent === names[2]);
+      copyRow.querySelector('[data-design-action="delete"]').click();
+      await waitFor(() => ![...q("#savedDesignList").querySelectorAll(".saved-design-info strong")]
+        .some(item => item.textContent === names[2]), "deleted design copy");
+      const updatedRowAgain = [...q("#savedDesignList").querySelectorAll(".saved-design")]
+        .find(item => item.querySelector("strong").textContent === names[1]);
+      updatedRowAgain.querySelector('[data-design-action="delete"]').click();
+      await waitFor(() => ![...q("#savedDesignList").querySelectorAll(".saved-design-info strong")]
+        .some(item => item.textContent === names[1]), "deleted saved design");
+      expect((await storage.list()).some(design => names.includes(design.name))).toBeFalse();
+    } finally {
+      app.defaultView.confirm = originalConfirm;
+      const testDesigns = (await storage.list()).filter(design => names.includes(design.name));
+      for (const design of testDesigns) await storage.remove(design.id);
+    }
   });
 });

@@ -1,6 +1,8 @@
 (() => {
       const $ = (selector, root = document) => root.querySelector(selector);
       const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+      const { formatDateTime, formatNumber, plural, t } = window.CraftWrI18n;
+      const designStorage = window.CraftWrDesignStorage;
       const state = {
         motif: "plain", palette: "pine", backgroundLayout: "regular", backgroundDensity: 58,
         picturePattern: "honeycomb", imageOrder: "random", pictureSpacing: 2, globalImageScale: 100, skewAmount: 20,
@@ -9,6 +11,8 @@
       };
       const paperStockColors = { kraft: "#d8b98f", white: "#fffefa" };
       let noticeTimeout = null;
+      let activeDesignId = null;
+      let activeDesignName = "";
       const palettes = {
         pine: ["#3b684f", "#bb5c53", "#e7d8b8", "#f7f4e9"],
         blue: ["#5784a0", "#e6b75f", "#c5d6dc", "#f2f5f2"],
@@ -75,7 +79,9 @@
         number.step = range.step;
         number.value = range.value;
         number.disabled = range.disabled;
-        number.setAttribute("aria-label", `${range.getAttribute("aria-label") || range.id || "Slider"} exact value`);
+        number.setAttribute("aria-label", t("exactValue", {
+          label: range.getAttribute("aria-label") || range.id || t("slider")
+        }));
         number.addEventListener("input", () => {
           if (number.value === "") return;
           const entered = Number(number.value);
@@ -136,7 +142,7 @@
           option.classList.toggle("selected", selected);
           option.setAttribute("aria-pressed", String(selected));
         });
-        $("#paperWidthLabel").textContent = `${state.width} cm wide`;
+        $("#paperWidthLabel").textContent = t("paperWidth", { width: state.width });
         const skewPreview = $(".pattern-preview.skewed");
         skewPreview.style.setProperty("--skew-middle", `${state.skewAmount / 10}px`);
         skewPreview.style.setProperty("--skew-last", `${state.skewAmount / 5}px`);
@@ -144,11 +150,256 @@
         paper.style.aspectRatio = `${width} / ${height}`;
         paper.style.backgroundColor = paperStockColors[state.paperStock];
         fitPaperPreview();
-        $("#dimensions").textContent = `${width.toFixed(1)} × ${height.toFixed(1)} cm · scaled preview`;
-        $("#assetCount").textContent = state.assets.length ? `${state.assets.length} added` : "Optional";
+        $("#dimensions").textContent = t("dimensions", {
+          width: formatNumber(width),
+          height: formatNumber(height)
+        });
+        $("#assetCount").textContent = state.assets.length
+          ? plural("assetsAdded", state.assets.length)
+          : t("assetsOptional");
         $("#equalizeAssetSettings").hidden = !state.assets.length;
         $("#pictureControls").hidden = !state.assets.length;
         $("#skewAmountRow").hidden = state.picturePattern !== "skewed";
+      }
+      function getDesignSnapshot() {
+        const assetFields = [
+          "name", "original", "data", "kraftData", "originalKraftData", "kraftProcessingError",
+          "width", "height", "processed", "ratio", "scaleMin", "scaleMax", "allowRotation",
+          "onlyOnce", "shareBeforeOnlyOnce", "splitPart", "splitSettings"
+        ];
+        return {
+          version: 1,
+          settings: {
+            motif: state.motif,
+            palette: state.palette,
+            backgroundLayout: state.backgroundLayout,
+            backgroundDensity: state.backgroundDensity,
+            picturePattern: state.picturePattern,
+            imageOrder: state.imageOrder,
+            pictureSpacing: state.pictureSpacing,
+            globalImageScale: state.globalImageScale,
+            skewAmount: state.skewAmount,
+            customShare: state.customShare,
+            customScale: state.customScale,
+            width: state.width,
+            length: state.length,
+            paperStock: state.paperStock,
+            seed: state.seed
+          },
+          assets: state.assets.map(asset => Object.fromEntries(
+            assetFields.filter(field => Object.hasOwn(asset, field)).map(field => [
+              field,
+              field === "splitSettings" && asset[field] ? { ...asset[field] } : asset[field]
+            ])
+          ))
+        };
+      }
+      function isValidDesignSnapshot(snapshot) {
+        const settings = snapshot?.settings;
+        const validMotifs = ["plain", "christmas", "birthday", "hearts", "botanical"];
+        const validPalettes = Object.keys(palettes);
+        const validPatterns = ["square", "honeycomb", "skewed", "random"];
+        const validAssets = Array.isArray(snapshot?.assets) && snapshot.assets.every(asset =>
+          asset && typeof asset.name === "string" &&
+          typeof asset.original === "string" && typeof asset.data === "string" &&
+          Number.isFinite(asset.width) && Number.isFinite(asset.height)
+        );
+        return snapshot?.version === 1 && settings &&
+          validMotifs.includes(settings.motif) &&
+          validPalettes.includes(settings.palette) &&
+          ["regular", "random"].includes(settings.backgroundLayout) &&
+          validPatterns.includes(settings.picturePattern) &&
+          ["same", "random"].includes(settings.imageOrder) &&
+          ["kraft", "white"].includes(settings.paperStock) &&
+          Number.isFinite(settings.width) && settings.width > 0 &&
+          Number.isFinite(settings.length) && settings.length >= 20 && settings.length <= 500 &&
+          Number.isFinite(settings.backgroundDensity) &&
+          Number.isFinite(settings.pictureSpacing) &&
+          Number.isFinite(settings.globalImageScale) &&
+          Number.isFinite(settings.skewAmount) &&
+          Number.isFinite(settings.seed) &&
+          typeof settings.customShare === "boolean" &&
+          typeof settings.customScale === "boolean" &&
+          validAssets;
+      }
+      function applyDesignSnapshot(snapshot) {
+        Object.assign(state, snapshot.settings, {
+          assets: snapshot.assets.map(asset => ({ ...asset })),
+          previewZoom: 1
+        });
+        state.assets.forEach(asset => {
+          asset.splitEditorOpen = false;
+          delete asset.splitPreviewTimer;
+          delete asset.splitPreviewRevision;
+        });
+        $("#paperLength").value = state.length;
+        const presetMatches = chip => chip.dataset.size === "a4"
+          ? state.width === 21 && state.length === 29.7
+          : chip.dataset.length !== "custom" &&
+            state.width === 60 && Number(chip.dataset.length) === state.length;
+        const hasPreset = $$(".preset-row .chip").some(presetMatches);
+        $("#customLengthField").hidden = hasPreset;
+        $$(".preset-row .chip").forEach(chip => {
+          chip.classList.toggle("selected", presetMatches(chip) || (!hasPreset && chip.dataset.length === "custom"));
+        });
+        $$(".motif-option").forEach(option => {
+          option.classList.toggle("selected", option.dataset.motif === state.motif);
+        });
+        $$(".swatch").forEach(option => {
+          option.classList.toggle("selected", option.dataset.palette === state.palette);
+        });
+        $$('input[name="backgroundLayout"]').forEach(input => {
+          input.checked = input.value === state.backgroundLayout;
+        });
+        const setRangeValue = (selector, value) => {
+          const range = $(selector);
+          range.value = value;
+          const number = range.parentElement.querySelector('input[type="number"]');
+          if (number) number.value = value;
+        };
+        setRangeValue("#backgroundDensity", state.backgroundDensity);
+        $("#imageOrder").value = state.imageOrder;
+        $("#customShare").checked = state.customShare;
+        $("#customScale").checked = state.customScale;
+        setRangeValue("#pictureSpacing", state.pictureSpacing);
+        setRangeValue("#globalImageScale", state.globalImageScale);
+        setRangeValue("#skewAmount", state.skewAmount);
+        syncAssetList();
+        render();
+      }
+      function updateActiveDesignMessage() {
+        $("#activeDesignMessage").textContent = activeDesignId === null
+          ? t("newDesignNotSaved")
+          : t("editingSavedDesign", { name: activeDesignName });
+      }
+      function reportDesignStorageError(error) {
+        const message = error?.message || String(error);
+        const noticeKey = error?.name === "QuotaExceededError"
+          ? "storageQuotaExceeded"
+          : "designStorageFailed";
+        const notice = noticeKey === "storageQuotaExceeded"
+          ? t(noticeKey)
+          : t(noticeKey, { error: message });
+        $("#designDialogStatus").textContent = notice;
+        showNotice(notice, "error");
+      }
+      async function refreshSavedDesigns() {
+        const designs = await designStorage.list();
+        const list = $("#savedDesignList");
+        list.replaceChildren();
+        $("#savedDesignEmpty").hidden = designs.length > 0;
+        designs.forEach(design => {
+          const item = document.createElement("div");
+          item.className = "saved-design";
+          item.setAttribute("role", "listitem");
+          const info = document.createElement("span");
+          info.className = "saved-design-info";
+          const name = document.createElement("strong");
+          name.textContent = design.name;
+          const date = document.createElement("small");
+          date.textContent = formatDateTime(design.updatedAt);
+          info.append(name, date);
+          const actions = document.createElement("span");
+          actions.className = "saved-design-actions";
+          for (const [action, key] of [["load", "loadDesign"], ["delete", "deleteDesign"]]) {
+            const button = document.createElement("button");
+            button.className = "button";
+            button.type = "button";
+            button.dataset.designAction = action;
+            button.dataset.designId = design.id;
+            button.textContent = t(key);
+            button.setAttribute("aria-label", t(
+              action === "load" ? "loadNamedDesign" : "deleteNamedDesign",
+              { name: design.name }
+            ));
+            actions.append(button);
+          }
+          item.append(info, actions);
+          list.append(item);
+        });
+      }
+      async function openDesignManager() {
+        $("#designDialogStatus").textContent = "";
+        $("#designName").value = activeDesignName;
+        updateActiveDesignMessage();
+        const dialog = $("#designManagerDialog");
+        if (!dialog.open) dialog.showModal();
+        $("#designName").focus();
+        try {
+          await refreshSavedDesigns();
+        } catch (error) {
+          reportDesignStorageError(error);
+        }
+      }
+      async function saveDesign(asNew = false) {
+        const creating = asNew || activeDesignId === null;
+        const name = $("#designName").value.trim();
+        if (!name) {
+          $("#designDialogStatus").textContent = t("designNameRequired");
+          $("#designName").focus();
+          return;
+        }
+        try {
+          const saved = await designStorage.save(
+            asNew ? null : activeDesignId,
+            name,
+            getDesignSnapshot()
+          );
+          activeDesignId = saved.id;
+          activeDesignName = saved.name;
+          $("#designDialogStatus").textContent = t(
+            creating ? "designSaved" : "designUpdated",
+            { name: saved.name }
+          );
+          updateActiveDesignMessage();
+          showNotice($("#designDialogStatus").textContent);
+        } catch (error) {
+          reportDesignStorageError(error);
+          return;
+        }
+        try {
+          await refreshSavedDesigns();
+        } catch (error) {
+          reportDesignStorageError(error);
+        }
+      }
+      async function loadSavedDesign(id, name) {
+        if (!window.confirm(t("loadDesignConfirm", { name }))) return;
+        let record;
+        try {
+          record = await designStorage.load(id);
+        } catch (error) {
+          reportDesignStorageError(error);
+          return;
+        }
+        if (!record || !isValidDesignSnapshot(record.data)) {
+          const message = t("invalidSavedDesign");
+          $("#designDialogStatus").textContent = message;
+          showNotice(message, "error");
+          return;
+        }
+        applyDesignSnapshot(record.data);
+        activeDesignId = record.id;
+        activeDesignName = record.name;
+        updateActiveDesignMessage();
+        $("#designManagerDialog").close();
+        showNotice(t("designLoaded", { name: record.name }));
+      }
+      async function deleteSavedDesign(id, name) {
+        if (!window.confirm(t("deleteDesignConfirm", { name }))) return;
+        try {
+          await designStorage.remove(id);
+          if (activeDesignId === id) {
+            activeDesignId = null;
+            activeDesignName = "";
+            updateActiveDesignMessage();
+          }
+          $("#designDialogStatus").textContent = t("designDeleted");
+          showNotice(t("designDeleted"));
+          await refreshSavedDesigns();
+        } catch (error) {
+          reportDesignStorageError(error);
+        }
       }
       function splitOptions(asset) {
         const settings = asset.splitSettings || { sensitivity: 62, spacing: 6 };
@@ -160,7 +411,7 @@
         asset.splitPreviewRevision = revision;
         const count = $(".split-result-count", editor);
         const commit = $(".split-commit-btn", editor);
-        count.textContent = "Analyzing…";
+        count.textContent = t("splitAnalyzing");
         commit.disabled = true;
         asset.splitPreviewTimer = window.setTimeout(async () => {
           try {
@@ -173,7 +424,7 @@
             const image = document.createElement("img");
             image.className = "split-preview-image";
             image.src = asset.data;
-            image.alt = `Preview of ${asset.name} with detected image regions`;
+            image.alt = t("previewOfAsset", { name: asset.name });
             stage.append(image);
             result.components.forEach((component, index) => {
               const region = document.createElement("span");
@@ -190,16 +441,16 @@
             });
             const partsCount = result.components.length;
             count.textContent = partsCount === 0
-              ? "No parts detected. Adjust sensitivity or grouping distance."
+              ? t("splitNoParts")
               : partsCount === 1
-                ? "1 group detected. Lower grouping distance to separate more images."
-                : `${partsCount} parts detected`;
-            commit.textContent = `Split into ${partsCount} images`;
+                ? t("splitOneGroup")
+                : plural("splitParts", partsCount);
+            commit.textContent = plural("splitIntoImages", partsCount);
             commit.disabled = partsCount < 2;
           } catch (error) {
             if (revision === asset.splitPreviewRevision) {
-              count.textContent = "Preview failed.";
-              showNotice(`Couldn't preview split for ${asset.name}: ${error.message}`, "error");
+              count.textContent = t("splitPreviewFailed");
+              showNotice(t("splitPreviewError", { name: asset.name, error: error.message }), "error");
             }
           }
         }, 100);
@@ -232,8 +483,8 @@
           label.append(input, output);
           controls.append(label);
         };
-        addControl("sensitivity", "Sensitivity", 0, 120, 1);
-        addControl("spacing", "Grouping distance", 0, 8, .25);
+        addControl("sensitivity", t("sensitivity"), 0, 120, 1);
+        addControl("spacing", t("groupingDistance"), 0, 8, .25);
         const footer = document.createElement("div");
         footer.className = "split-editor-footer";
         const count = document.createElement("span");
@@ -243,7 +494,7 @@
         const cancel = document.createElement("button");
         cancel.type = "button";
         cancel.className = "mini-btn";
-        cancel.textContent = "Cancel";
+        cancel.textContent = t("cancel");
         cancel.addEventListener("click", () => {
           asset.splitEditorOpen = false;
           asset.splitPreviewRevision++;
@@ -259,7 +510,7 @@
         footer.append(count, actions);
         const help = document.createElement("p");
         help.className = "split-editor-help";
-        help.textContent = "Increase sensitivity to detect lighter details; lower grouping distance to separate nearby images.";
+        help.textContent = t("splitHelp");
         editor.append(stage, help, controls, footer);
         return editor;
       }
@@ -279,10 +530,10 @@
           warning.textContent = "!";
           warning.hidden = !asset.kraftProcessingError;
           warning.title = asset.kraftProcessingError
-            ? `Kraft-paper processing failed: ${asset.kraftProcessingError}. The original image is being used, so white areas may print white instead of showing the kraft paper.`
+            ? t("kraftWarningTitle", { error: asset.kraftProcessingError })
             : "";
           warning.setAttribute("role", "img");
-          warning.setAttribute("aria-label", warning.title || "Image processing warning");
+          warning.setAttribute("aria-label", warning.title || t("imageProcessingWarning"));
           thumbnail.append(image, warning);
           const info = document.createElement("span");
           info.className = "asset-info";
@@ -290,8 +541,8 @@
           name.textContent = asset.name;
           const status = document.createElement("small");
           status.textContent = asset.kraftProcessingError
-            ? "Kraft processing failed · may print white"
-            : asset.splitPart ? "Split part · transparent" : asset.processed ? "Background removed" : "Original image";
+            ? t("kraftPrintWarning")
+            : asset.splitPart ? t("splitPartTransparent") : asset.processed ? t("backgroundRemoved") : t("originalImage");
           info.append(name, status);
           const settings = document.createElement("div");
           settings.className = "asset-settings";
@@ -304,7 +555,12 @@
             input.value = value;
             input.dataset.assetIndex = index;
             input.dataset.setting = setting;
-            input.setAttribute("aria-label", `${asset.name} ${setting}`);
+            const settingLabel = setting === "ratio"
+              ? t("share")
+              : setting === "scaleMin" || setting === "scaleMax"
+                ? t("scale")
+                : t(setting);
+            input.setAttribute("aria-label", t("assetSetting", { name: asset.name, setting: settingLabel }));
             return input;
           };
           const checkSetting = (labelText, setting, checked) => {
@@ -315,7 +571,7 @@
             input.checked = checked;
             input.dataset.assetIndex = index;
             input.dataset.setting = setting;
-            input.setAttribute("aria-label", `${asset.name} ${labelText}`);
+            input.setAttribute("aria-label", t("assetSetting", { name: asset.name, setting: labelText }));
             label.append(input, document.createTextNode(labelText));
             return label;
           };
@@ -330,21 +586,21 @@
           shareValue.textContent = "%";
           const shareInput = rangeInput("ratio", asset.ratio ?? 100, 0, 100);
           shareInput.disabled = Boolean(asset.onlyOnce);
-          shareInput.title = asset.onlyOnce ? "Share is not used for an image placed only once" : "";
+          shareInput.title = asset.onlyOnce ? t("shareNotUsedOnce") : "";
           if (asset.onlyOnce) share.classList.add("is-disabled");
           share.append(
-            document.createTextNode("Share"),
+            document.createTextNode(t("share")),
             shareInput,
             shareValue
           );
-          shareRow.append(share, checkSetting("Only once", "onlyOnce", asset.onlyOnce ?? false));
+          shareRow.append(share, checkSetting(t("onlyOnce"), "onlyOnce", asset.onlyOnce ?? false));
 
           const scaleRow = document.createElement("div");
           scaleRow.className = "asset-setting-row";
           scaleRow.hidden = !state.customScale;
           const scaleControls = document.createElement("span");
           scaleControls.className = "asset-scale-controls";
-          scaleControls.append(document.createTextNode("Scale"));
+          scaleControls.append(document.createTextNode(t("scale")));
           for (const [setting, value] of [["scaleMin", asset.scaleMin ?? 85], ["scaleMax", asset.scaleMax ?? 115]]) {
             const label = document.createElement("label");
             label.className = "asset-setting";
@@ -363,7 +619,7 @@
 
           const rotationRow = document.createElement("div");
           rotationRow.className = "asset-setting-row";
-          rotationRow.append(checkSetting("Allow rotation", "allowRotation", asset.allowRotation ?? false));
+          rotationRow.append(checkSetting(t("allowRotation"), "allowRotation", asset.allowRotation ?? false));
           settings.append(shareRow, scaleRow, rotationRow);
           const splitEditor = asset.splitEditorOpen ? createSplitEditor(asset) : null;
           const actions = document.createElement("span");
@@ -371,15 +627,15 @@
           const removeBg = document.createElement("button");
           removeBg.type = "button";
           removeBg.className = "mini-btn";
-          removeBg.textContent = asset.processed ? "Restore" : "Remove BG";
-          removeBg.title = asset.processed ? "Restore original image" : "Remove a solid background";
+          removeBg.textContent = asset.processed ? t("restore") : t("removeBg");
+          removeBg.title = asset.processed ? t("restoreOriginal") : t("removeSolidBackground");
           removeBg.addEventListener("click", () => asset.processed ? restoreBackground(index) : removeBackground(index));
           if (!asset.splitPart) {
             const split = document.createElement("button");
             split.type = "button";
             split.className = "mini-btn";
-            split.textContent = asset.splitEditorOpen ? "Close split preview" : "Split apart";
-            split.title = "Detect and separate foreground images";
+            split.textContent = asset.splitEditorOpen ? t("closeSplitPreview") : t("splitApart");
+            split.title = t("detectSeparateImages");
             split.addEventListener("click", () => {
               asset.splitEditorOpen = !asset.splitEditorOpen;
               if (!asset.splitSettings) asset.splitSettings = { sensitivity: 62, spacing: 6 };
@@ -392,7 +648,7 @@
           const remove = document.createElement("button");
           remove.type = "button";
           remove.className = "remove-btn";
-          remove.setAttribute("aria-label", `Remove ${asset.name}`);
+          remove.setAttribute("aria-label", t("removeAsset", { name: asset.name }));
           remove.textContent = "×";
           remove.addEventListener("click", () => {
             state.assets.splice(index, 1);
@@ -414,14 +670,14 @@
       }
       function loadImage(file) {
         if (!file.type.startsWith("image/")) {
-          showNotice(`${file.name} is not a supported image.`, "error");
+          showNotice(t("unsupportedImage", { name: file.name }), "error");
           return;
         }
         const reader = new FileReader();
-        reader.onerror = () => showNotice(`Couldn't read ${file.name}.`, "error");
+        reader.onerror = () => showNotice(t("readImageFailed", { name: file.name }), "error");
         reader.onload = () => {
           const image = new Image();
-          image.onerror = () => showNotice(`Couldn't open ${file.name}.`, "error");
+          image.onerror = () => showNotice(t("openImageFailed", { name: file.name }), "error");
           image.onload = async () => {
             let kraftData = reader.result;
             let kraftProcessingError = "";
@@ -444,7 +700,7 @@
             syncAssetList();
             render();
             if (kraftProcessingError) {
-              showNotice(`Couldn't prepare ${file.name} for kraft paper: ${kraftProcessingError}`, "warning");
+              showNotice(t("prepareKraftFailed", { name: file.name, error: kraftProcessingError }), "warning");
             }
           };
           image.src = reader.result;
@@ -457,7 +713,7 @@
           const index = state.assets.indexOf(asset);
           if (index < 0) return;
           if (parts.length < 2) {
-            showNotice(`Couldn't find separate parts in ${asset.name}.`, "warning");
+            showNotice(t("splitPartsNotFound", { name: asset.name }), "warning");
             return;
           }
           const baseName = asset.name.replace(/\.[^.]+$/, "");
@@ -481,15 +737,15 @@
           window.PaperfolkPattern.normalizeAssetShares(state.assets);
           syncAssetList();
           render();
-          showNotice(`Split ${asset.name} into ${parts.length} images.`);
+          showNotice(plural("splitSuccess", parts.length, { name: asset.name }));
         } catch (error) {
-          showNotice(`Couldn't split ${asset.name}: ${error.message}`, "error");
+          showNotice(t("splitFailed", { name: asset.name, error: error.message }), "error");
         }
       }
       function removeBackground(index) {
         const asset = state.assets[index];
         const image = new Image();
-        image.onerror = () => showNotice(`Couldn't process ${asset.name}.`, "error");
+        image.onerror = () => showNotice(t("processImageFailed", { name: asset.name }), "error");
         image.onload = async () => {
           const scale = Math.min(1, 1800 / Math.max(image.naturalWidth, image.naturalHeight));
           const canvas = document.createElement("canvas");
@@ -507,7 +763,7 @@
           try {
             processedKraftData = await window.PaperfolkImageProcessing.removeWhiteFromImage(processedData);
           } catch (error) {
-            showNotice(`Couldn't prepare ${asset.name} for kraft paper: ${error.message}`, "error");
+            showNotice(t("prepareKraftFailed", { name: asset.name, error: error.message }), "error");
             return;
           }
           asset.data = processedData;
@@ -515,7 +771,7 @@
           asset.processed = true;
           syncAssetList();
           render();
-          showNotice("Solid background removed. Choose Restore to undo.");
+          showNotice(t("backgroundRemovedNotice"));
         };
         image.src = asset.original;
       }
@@ -527,19 +783,75 @@
         syncAssetList();
         render();
       }
-      function downloadSvg() {
+      function createSvgBlob() {
         const clone = $("#artwork").cloneNode(true);
         clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
         const source = `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(clone)}`;
-        const url = URL.createObjectURL(new Blob([source], { type: "image/svg+xml;charset=utf-8" }));
+        return new Blob([source], { type: "image/svg+xml;charset=utf-8" });
+      }
+      function svgFileName() {
+        return `craftwr-app-${state.width}x${state.length}cm.svg`;
+      }
+      function downloadSvg(blob = createSvgBlob(), noticeKey = "svgDownloaded", values = {}) {
+        const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
-        link.download = `craftwr-app-${state.width}x${state.length}cm.svg`;
+        link.download = svgFileName();
         document.body.append(link);
         link.click();
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-        showNotice("Print-sized SVG downloaded.");
+        showNotice(t(noticeKey, values));
+      }
+      async function shareSvg() {
+        const blob = createSvgBlob();
+        if (typeof File !== "function") {
+          downloadSvg(blob, "shareUnavailableDownload");
+          return;
+        }
+        let file;
+        try {
+          file = new File([blob], svgFileName(), { type: "image/svg+xml" });
+        } catch (error) {
+          downloadSvg(blob, "shareFailedDownload", {
+            error: error?.message || String(error)
+          });
+          return;
+        }
+
+        const files = [file];
+        if (typeof navigator.share !== "function" ||
+            typeof navigator.canShare !== "function") {
+          downloadSvg(blob, "shareUnavailableDownload");
+          return;
+        }
+
+        let canShareFiles;
+        try {
+          canShareFiles = navigator.canShare({ files });
+        } catch (error) {
+          downloadSvg(blob, "shareFailedDownload", {
+            error: error?.message || String(error)
+          });
+          return;
+        }
+        if (!canShareFiles) {
+          downloadSvg(blob, "shareUnavailableDownload");
+          return;
+        }
+
+        try {
+          await navigator.share({
+            files,
+            title: t("shareSvgTitle"),
+            text: t("shareSvgText")
+          });
+        } catch (error) {
+          if (error?.name === "AbortError") return;
+          downloadSvg(blob, "shareFailedDownload", {
+            error: error?.message || String(error)
+          });
+        }
       }
       function setSize(length, width = 60) {
         state.width = width;
@@ -577,7 +889,7 @@
         const value = Number(event.target.value);
         if (!Number.isFinite(value) || value < min || value > max) {
           event.target.value = state.length;
-          showNotice(`Enter a value between ${min} and ${max} cm.`, "error");
+          showNotice(t("invalidLength", { min, max }), "error");
           return;
         }
         state.width = 60;
@@ -780,8 +1092,52 @@
       preview.addEventListener("pointerup", stopDragging);
       preview.addEventListener("pointercancel", stopDragging);
       $("#dismissNotice").addEventListener("click", dismissNotice);
-      $("#downloadButton").addEventListener("click", downloadSvg);
+      document.addEventListener("craftwr:languagechange", () => {
+        render();
+        syncAssetList();
+        updateActiveDesignMessage();
+        if ($("#designManagerDialog").open) {
+          refreshSavedDesigns().catch(reportDesignStorageError);
+        }
+      });
+      document.addEventListener("craftwr:language-storage-error", () => {
+        showNotice(t("languagePreferenceNotSaved"), "warning");
+      });
+      $("#downloadButton").addEventListener("click", () => downloadSvg());
+      $("#shareSvgButton").addEventListener("click", () => { void shareSvg(); });
       $("#printButton").addEventListener("click", () => window.print());
+      const exportMenu = $("#exportMenu");
+      exportMenu.addEventListener("click", event => {
+        if (event.target.closest(".export-option")) exportMenu.open = false;
+      });
+      document.addEventListener("click", event => {
+        if (exportMenu.open && !exportMenu.contains(event.target)) exportMenu.open = false;
+      });
+      document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && exportMenu.open) {
+          exportMenu.open = false;
+          $("#exportMenuTrigger").focus();
+        }
+      });
+      $("#openDesignManagerButton").addEventListener("click", () => { void openDesignManager(); });
+      $("#closeDesignManagerButton").addEventListener("click", () => $("#designManagerDialog").close());
+      $("#saveDesignForm").addEventListener("submit", event => {
+        event.preventDefault();
+        void saveDesign();
+      });
+      $("#saveNewDesignButton").addEventListener("click", () => { void saveDesign(true); });
+      $("#savedDesignList").addEventListener("click", event => {
+        const button = event.target.closest("button[data-design-action]");
+        if (!button) return;
+        const id = Number(button.dataset.designId);
+        if (button.dataset.designAction === "load") {
+          const name = button.closest(".saved-design").querySelector("strong").textContent;
+          void loadSavedDesign(id, name);
+        } else if (button.dataset.designAction === "delete") {
+          const name = button.closest(".saved-design").querySelector("strong").textContent;
+          void deleteSavedDesign(id, name);
+        }
+      });
       $$('input[type="range"]').forEach(enhanceRangeInput);
       new ResizeObserver(fitPaperPreview).observe($(".preview-area"));
       render();

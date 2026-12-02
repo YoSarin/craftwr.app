@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f4ee">
-  <title>CraftWr.app — Custom wrapping paper</title>
+  <title data-i18n="documentTitle">CraftWr.app — Custom wrapping paper</title>
   <style>
     :root {
       color-scheme: light;
@@ -25,14 +25,18 @@
     button { cursor: pointer; }
     .topbar {
       height: 72px; display: flex; align-items: center; justify-content: space-between;
-      padding: 0 36px; border-bottom: 1px solid var(--line); background: rgba(255,254,250,.88);
+      gap: 12px; padding: 0 36px; border-bottom: 1px solid var(--line); background: rgba(255,254,250,.88);
     }
+    .brand-link { display: inline-flex; align-items: center; text-decoration: none; }
+    .brand-link:focus-visible { outline: 2px solid var(--green); outline-offset: 4px; }
     .brand-logo { display: block; width: auto; height: 48px; max-width: min(38vw, 320px); object-fit: contain; }
-    .topnote { color: var(--muted); font-size: 13px; }
+    .topbar-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; }
+    .language-control { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
+    .language-control select { width: auto; height: 32px; padding: 0 27px 0 8px; font-size: 12px; }
+    .topbar-design-button { height: 32px; padding: 0 10px; white-space: nowrap; }
     .app { display: grid; grid-template-columns: minmax(350px, 430px) minmax(0, 1fr); height: calc(100vh - 72px); height: calc(100dvh - 72px); min-height: 0; }
     .sidebar { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 28px 30px 34px 36px; border-right: 1px solid var(--line); background: var(--paper); }
-    .eyebrow { color: var(--green); font-size: 10px; font-weight: 750; letter-spacing: 1.6px; text-transform: uppercase; }
-    h1 { margin: 9px 0 5px; font: 600 28px/1.2 Georgia, serif; letter-spacing: -.45px; }
+    h1 { margin: 0 0 5px; font: 600 28px/1.2 Georgia, serif; letter-spacing: -.45px; }
     .intro { margin: 0 0 24px; color: var(--muted); font-size: 13px; line-height: 1.55; }
     .section { padding: 20px 0; border-top: 1px solid var(--line); }
     .section-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 13px; }
@@ -178,17 +182,29 @@
     .remove-btn:hover { color: #b74938; }
     .helper { margin: 9px 0 0; color: #899087; font-size: 10px; line-height: 1.5; }
     .stage { display: flex; min-width: 0; min-height: 0; flex-direction: column; padding: 25px 32px 28px; background: var(--canvas); }
-    .stage-head { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-bottom: 18px; }
+    .stage-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 15px; margin-bottom: 18px; }
     .stage-head h2 { margin: 0; font: 600 19px Georgia, serif; }
     .stage-head p { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
-    .actions { display: flex; align-items: center; gap: 8px; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
     .zoom-controls { display: flex; align-items: center; gap: 4px; padding: 3px; border: 1px solid #d6d7cd; border-radius: 8px; background: #fff; }
     .zoom-controls .button { width: 32px; height: 30px; justify-content: center; padding: 0; border: 0; }
+    .zoom-controls #fitWidthButton { width: auto; flex: none; padding: 0 10px; white-space: nowrap; }
     .zoom-level { min-width: 42px; color: var(--muted); font-size: 10px; text-align: center; }
     .button { display: inline-flex; height: 38px; align-items: center; justify-content: center; gap: 7px; padding: 0 13px; border: 1px solid #d6d7cd; border-radius: 8px; background: #fff; color: var(--ink); font-size: 11px; font-weight: 650; }
     .button:hover { background: #f8f8f4; }
     .button.primary { border-color: var(--green); background: var(--green); color: white; }
     .button.primary:hover { background: var(--green-dark); }
+    .export-menu { position: relative; }
+    .export-menu-trigger { list-style: none; gap: 9px; }
+    .export-menu-trigger::-webkit-details-marker { display: none; }
+    .export-menu-list {
+      position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; display: grid; min-width: 168px;
+      gap: 3px; padding: 5px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper);
+      box-shadow: 0 8px 24px #18251f24;
+    }
+    .export-option { width: 100%; height: 36px; justify-content: flex-start; padding: 0 10px; border: 0; background: transparent; }
+    .export-option:hover, .export-option:focus-visible { background: #f0eee7; }
+    .export-option svg { flex: none; }
     .preview-area { position: relative; display: flex; flex: 1; min-height: 0; align-items: flex-start; justify-content: flex-start; overflow: auto; scrollbar-gutter: stable; padding: 25px; border: 1px solid #e1dfd5; border-radius: 13px; background-color: #f8f7f2; background-image: radial-gradient(#dfddd3 0.65px, transparent .65px); background-size: 13px 13px; cursor: grab; }
     .preview-area.dragging { cursor: grabbing; user-select: none; }
     .paper {
@@ -202,6 +218,30 @@
     .notice.show { opacity: 1; pointer-events: auto; transform: translateY(0); }
     .notice-message { flex: 1; }
     .notice-dismiss { flex: none; padding: 0 2px; border: 0; background: transparent; color: white; font: inherit; font-size: 17px; line-height: 1; cursor: pointer; }
+    .design-dialog {
+      width: min(560px, calc(100vw - 32px)); max-height: min(82vh, 720px); padding: 0;
+      border: 1px solid var(--line); border-radius: 14px; background: var(--paper); color: var(--ink);
+      box-shadow: 0 16px 48px #0003;
+    }
+    .design-dialog::backdrop { background: #18251fcc; }
+    .design-dialog-header { display: flex; align-items: center; justify-content: space-between; padding: 18px 22px 12px; border-bottom: 1px solid var(--line); }
+    .design-dialog-header h2 { margin: 0; font: 600 21px Georgia, serif; }
+    .design-dialog-close { padding: 2px 6px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font-size: 23px; line-height: 1; }
+    .design-dialog-close:hover { background: #f0eee7; color: var(--ink); }
+    .design-dialog-body { display: grid; gap: 12px; max-height: calc(82vh - 70px); overflow-y: auto; padding: 16px 22px 22px; }
+    .design-dialog-note, .design-dialog-status, .active-design-message { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .design-name-field { display: grid; gap: 6px; font-size: 12px; font-weight: 600; }
+    #designName { width: 100%; height: 38px; padding: 0 10px; border: 1px solid #dedfd5; border-radius: 8px; background: #fff; color: var(--ink); }
+    .design-save-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .design-dialog-body h3 { margin: 8px 0 0; font-size: 13px; }
+    .saved-design-list { display: grid; gap: 8px; }
+    .saved-design { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+    .saved-design-info { display: grid; min-width: 0; gap: 4px; }
+    .saved-design-info strong { overflow-wrap: anywhere; font-size: 12px; }
+    .saved-design-info small { color: var(--muted); font-size: 10px; }
+    .saved-design-actions { display: flex; flex: none; gap: 6px; }
+    .saved-design-empty[hidden] { display: none; }
+    .design-dialog-status:empty { display: none; }
     @media (max-width: 900px) {
       .app { grid-template-columns: minmax(310px, 390px) minmax(0, 1fr); }
       .sidebar { padding: 24px 20px; }
@@ -210,7 +250,7 @@
     }
     @media (max-width: 700px) {
       .topbar { height: 60px; padding: 0 18px; }
-      .topnote { display: none; }
+      .topbar-tools { gap: 8px; }
       .app { display: flex; height: auto; min-height: 0; flex-direction: column; }
       .sidebar { order: 2; min-height: auto; overflow: visible; border-right: 0; }
       .stage { order: 1; min-height: 590px; padding: 20px 14px; }
@@ -218,6 +258,14 @@
       .stage-head { align-items: flex-start; flex-direction: column; }
       .stage-head .actions { width: 100%; flex-wrap: wrap; }
       .actions .button { flex: 1; }
+    }
+    @media (max-width: 430px) {
+      .topbar { height: auto; min-height: 60px; flex-wrap: wrap; padding: 8px 14px; }
+      .brand-logo { height: 36px; max-width: min(30vw, 150px); }
+      .topbar-tools { flex: 1; gap: 6px; }
+      .topbar-design-button { padding: 0 7px; font-size: 10px; }
+      .language-control { gap: 4px; font-size: 10px; }
+      .language-control select { height: 30px; padding-right: 22px; font-size: 11px; }
     }
     @media print {
       @page { margin: 0; }
@@ -232,137 +280,177 @@
 </head>
 <body>
   <header class="topbar">
-    <img class="brand-logo" src="assets/craftwr-app-logo.png" alt="CraftWr.app">
-    <div class="topnote">A little paper magic, made by you</div>
+    <a class="brand-link" href="index.html" aria-label="CraftWr.app home" data-i18n-aria-label="homeLink"><img class="brand-logo" src="assets/craftwr-app-logo.png" alt="CraftWr.app"></a>
+    <div class="topbar-tools">
+      <button class="button topbar-design-button" id="openDesignManagerButton" type="button" data-i18n="myDesigns">My designs</button>
+      <label class="language-control" for="languageSelect">
+        <span data-i18n="languageLabel">Language</span>
+        <select id="languageSelect">
+          <option value="en" data-i18n="languageEnglish">English</option>
+          <option value="cs" data-i18n="languageCzech">Čeština</option>
+        </select>
+      </label>
+    </div>
   </header>
   <main class="app">
     <aside class="sidebar">
-      <div class="eyebrow">Your wrapping paper studio</div>
-      <h1>Make it a wrap.</h1>
-      <p class="intro">Design a one-of-a-kind print for your next celebration. Choose a pattern, add your own pictures, and make it yours.</p>
+      <h1 data-i18n="heading">Make it a wrap.</h1>
+      <p class="intro" data-i18n="intro">Design a one-of-a-kind print for your next celebration. Choose a pattern, add your own pictures, and make it yours.</p>
 
       <section class="section">
-        <div class="section-heading"><h2>Paper size</h2><span id="paperWidthLabel">60 cm wide</span></div>
+        <div class="section-heading"><h2 data-i18n="paperSize">Paper size</h2><span id="paperWidthLabel">60 cm wide</span></div>
         <div class="preset-row">
           <button class="chip" data-length="84.1">60 × 84.1 cm</button>
           <button class="chip selected" data-length="100">60 × 100 cm</button>
           <button class="chip" data-length="200">60 × 200 cm</button>
           <button class="chip" data-length="300">60 × 300 cm</button>
-          <button class="chip" data-length="custom">60 × custom length</button>
+          <button class="chip" data-length="custom"><span data-i18n="customLengthPreset">60 × custom length</span></button>
           <button class="chip" data-size="a4">A4 · 21 × 29.7 cm</button>
         </div>
-        <div class="field custom-length" id="customLengthField" hidden><label for="paperLength">Custom length (20–500 cm)</label><div class="input-wrap"><input id="paperLength" type="number" min="20" max="500" value="100" step="1"><span class="unit">cm</span></div></div>
+        <div class="field custom-length" id="customLengthField" hidden><label for="paperLength" data-i18n="customLength">Custom length (20–500 cm)</label><div class="input-wrap"><input id="paperLength" type="number" min="20" max="500" value="100" step="1"><span class="unit">cm</span></div></div>
         <div class="paper-stock">
-          <span>Paper stock</span>
-          <div class="paper-stock-options" role="group" aria-label="Paper stock">
-            <button class="paper-stock-option selected" type="button" data-stock="kraft" aria-label="Brown kraft paper" aria-pressed="true">
+          <span data-i18n="paperStock">Paper stock</span>
+          <div class="paper-stock-options" role="group" aria-label="Paper stock" data-i18n-aria-label="paperStock">
+            <button class="paper-stock-option selected" type="button" data-stock="kraft" aria-label="Brown kraft paper" data-i18n-aria-label="brownKraftPaper" aria-pressed="true">
               <span class="paper-stock-sample kraft" aria-hidden="true"></span><span>Kraft</span>
             </button>
-            <button class="paper-stock-option" type="button" data-stock="white" aria-label="White paper" aria-pressed="false">
-              <span class="paper-stock-sample white" aria-hidden="true"></span><span>White</span>
+            <button class="paper-stock-option" type="button" data-stock="white" aria-label="White paper" data-i18n-aria-label="whitePaper" aria-pressed="false">
+              <span class="paper-stock-sample white" aria-hidden="true"></span><span data-i18n="white">White</span>
             </button>
           </div>
         </div>
       </section>
 
       <section class="section">
-        <div class="section-heading"><h2>Choose a little mood</h2><span>Background motif</span></div>
+        <div class="section-heading"><h2 data-i18n="chooseMood">Choose a little mood</h2><span data-i18n="backgroundMotif">Background motif</span></div>
         <div class="motif-grid" id="motifGrid">
-          <button class="motif-option selected" data-motif="plain">Plain</button>
-          <button class="motif-option" data-motif="christmas"><span class="icon">❄</span>Winter</button>
-          <button class="motif-option" data-motif="birthday"><span class="icon">✦</span>Birthday</button>
-          <button class="motif-option" data-motif="hearts"><span class="icon">♡</span>Hearts</button>
-          <button class="motif-option" data-motif="botanical"><span class="icon">❋</span>Botanical</button>
+          <button class="motif-option selected" data-motif="plain" data-i18n="plain">Plain</button>
+          <button class="motif-option" data-motif="christmas"><span class="icon">❄</span><span data-i18n="winter">Winter</span></button>
+          <button class="motif-option" data-motif="birthday"><span class="icon">✦</span><span data-i18n="birthday">Birthday</span></button>
+          <button class="motif-option" data-motif="hearts"><span class="icon">♡</span><span data-i18n="hearts">Hearts</span></button>
+          <button class="motif-option" data-motif="botanical"><span class="icon">❋</span><span data-i18n="botanical">Botanical</span></button>
         </div>
         <div class="palette" id="palette">
-          <span class="palette-label">Color story</span>
-          <button class="swatch selected" aria-label="Pine and cranberry" title="Pine and cranberry" data-palette="pine" style="background:linear-gradient(135deg,#3b684f 50%,#bb5c53 50%)"></button>
-          <button class="swatch" aria-label="Blue and gold" title="Blue and gold" data-palette="blue" style="background:linear-gradient(135deg,#5784a0 50%,#e6b75f 50%)"></button>
-          <button class="swatch" aria-label="Rose and plum" title="Rose and plum" data-palette="rose" style="background:linear-gradient(135deg,#d78383 50%,#806181 50%)"></button>
-          <button class="swatch" aria-label="Sage and terracotta" title="Sage and terracotta" data-palette="sage" style="background:linear-gradient(135deg,#8b9b76 50%,#ca805f 50%)"></button>
+          <span class="palette-label" data-i18n="colorStory">Color story</span>
+          <button class="swatch selected" aria-label="Pine and cranberry" title="Pine and cranberry" data-i18n-aria-label="pineCranberry" data-i18n-title="pineCranberry" data-palette="pine" style="background:linear-gradient(135deg,#3b684f 50%,#bb5c53 50%)"></button>
+          <button class="swatch" aria-label="Blue and gold" title="Blue and gold" data-i18n-aria-label="blueGold" data-i18n-title="blueGold" data-palette="blue" style="background:linear-gradient(135deg,#5784a0 50%,#e6b75f 50%)"></button>
+          <button class="swatch" aria-label="Rose and plum" title="Rose and plum" data-i18n-aria-label="rosePlum" data-i18n-title="rosePlum" data-palette="rose" style="background:linear-gradient(135deg,#d78383 50%,#806181 50%)"></button>
+          <button class="swatch" aria-label="Sage and terracotta" title="Sage and terracotta" data-i18n-aria-label="sageTerracotta" data-i18n-title="sageTerracotta" data-palette="sage" style="background:linear-gradient(135deg,#8b9b76 50%,#ca805f 50%)"></button>
         </div>
         <div class="background-controls" id="backgroundControls">
-          <div class="section-heading background-heading"><h2>Background layout</h2><span>Independent of pictures</span></div>
+          <div class="section-heading background-heading"><h2 data-i18n="backgroundLayout">Background layout</h2><span data-i18n="independentOfPictures">Independent of pictures</span></div>
           <div class="mode-list">
-            <label class="mode-option"><input type="radio" name="backgroundLayout" value="regular" checked><span class="mode-copy"><strong>Uniform repeat</strong><small>Evenly spaced, consistent motifs</small></span></label>
-            <label class="mode-option"><input type="radio" name="backgroundLayout" value="random"><span class="mode-copy"><strong>Playful scatter</strong><small>Varied positions and sizes</small></span></label>
+            <label class="mode-option"><input type="radio" name="backgroundLayout" value="regular" checked><span class="mode-copy"><strong data-i18n="uniformRepeat">Uniform repeat</strong><small data-i18n="evenlySpacedMotifs">Evenly spaced, consistent motifs</small></span></label>
+            <label class="mode-option"><input type="radio" name="backgroundLayout" value="random"><span class="mode-copy"><strong data-i18n="playfulScatter">Playful scatter</strong><small data-i18n="variedPositionsSizes">Varied positions and sizes</small></span></label>
           </div>
-          <div class="range-row"><span class="palette-label">Background density</span><input id="backgroundDensity" type="range" min="0" max="100" value="58"></div>
+          <div class="range-row"><label class="palette-label" for="backgroundDensity" data-i18n="backgroundDensity">Background density</label><input id="backgroundDensity" type="range" min="0" max="100" value="58" aria-label="Background density" data-i18n-aria-label="backgroundDensity"></div>
         </div>
       </section>
 
       <section class="section">
-        <div class="section-heading"><h2>Your pictures</h2><span id="assetCount">Optional</span></div>
+        <div class="section-heading"><h2 data-i18n="yourPictures">Your pictures</h2><span id="assetCount">Optional</span></div>
         <label class="upload" id="dropZone">
           <span class="upload-icon">＋</span>
-          <span><strong>Add your own pictures</strong><small>PNG, JPG, or WebP · images stay on your device</small></span>
+          <span><strong data-i18n="addPictures">Add your own pictures</strong><small data-i18n="imagesStayLocal">PNG, JPG, or WebP · images stay on your device</small></span>
           <input id="imageUpload" type="file" accept="image/png,image/jpeg,image/webp" multiple>
         </label>
         <div id="pictureControls" hidden>
-          <div class="section-heading background-heading"><h2>Picture pattern</h2></div>
-          <div class="picture-patterns" role="group" aria-label="Picture pattern">
-            <button class="picture-pattern-option" type="button" data-pattern="square" aria-pressed="false" aria-label="Square pattern">
-              <span class="pattern-preview square" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span>Square</span>
+          <div class="section-heading background-heading"><h2 data-i18n="picturePattern">Picture pattern</h2></div>
+          <div class="picture-patterns" role="group" aria-label="Picture pattern" data-i18n-aria-label="picturePattern">
+            <button class="picture-pattern-option" type="button" data-pattern="square" aria-pressed="false" aria-label="Square pattern" data-i18n-aria-label="squarePattern">
+              <span class="pattern-preview square" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span data-i18n="square">Square</span>
             </button>
-            <button class="picture-pattern-option selected" type="button" data-pattern="honeycomb" aria-pressed="true" aria-label="Honeycomb pattern">
-              <span class="pattern-preview honeycomb" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span>Honeycomb</span>
+            <button class="picture-pattern-option selected" type="button" data-pattern="honeycomb" aria-pressed="true" aria-label="Honeycomb pattern" data-i18n-aria-label="honeycombPattern">
+              <span class="pattern-preview honeycomb" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span data-i18n="honeycomb">Honeycomb</span>
             </button>
-            <button class="picture-pattern-option" type="button" data-pattern="skewed" aria-pressed="false" aria-label="Skewed pattern">
-              <span class="pattern-preview skewed" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span>Skewed</span>
+            <button class="picture-pattern-option" type="button" data-pattern="skewed" aria-pressed="false" aria-label="Skewed pattern" data-i18n-aria-label="skewedPattern">
+              <span class="pattern-preview skewed" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span data-i18n="skewed">Skewed</span>
             </button>
-            <button class="picture-pattern-option" type="button" data-pattern="random" aria-pressed="false" aria-label="Random placement">
-              <span class="pattern-preview random" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span>Random</span>
+            <button class="picture-pattern-option" type="button" data-pattern="random" aria-pressed="false" aria-label="Random placement" data-i18n-aria-label="randomPlacement">
+              <span class="pattern-preview random" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span data-i18n="random">Random</span>
             </button>
           </div>
-          <div class="range-row" id="skewAmountRow" hidden><label class="palette-label" for="skewAmount">Skew amount</label><input id="skewAmount" type="range" min="0" max="50" value="20" step="1"><output class="range-value" id="skewAmountLabel">%</output></div>
+          <div class="range-row" id="skewAmountRow" hidden><label class="palette-label" for="skewAmount" data-i18n="skewAmount">Skew amount</label><input id="skewAmount" type="range" min="0" max="50" value="20" step="1" aria-label="Skew amount" data-i18n-aria-label="skewAmount"><output class="range-value" id="skewAmountLabel">%</output></div>
           <div class="image-layout">
-            <label>Image order
+            <label><span data-i18n="imageOrder">Image order</span>
               <select id="imageOrder">
-                <option value="same">Keep image order</option>
-                <option value="random" selected>Randomize images</option>
+                <option value="same" data-i18n="keepImageOrder">Keep image order</option>
+                <option value="random" selected data-i18n="randomizeImages">Randomize images</option>
               </select>
             </label>
           </div>
           <div class="global-image-settings">
-            <label><input id="customShare" type="checkbox"> Custom share for all images</label>
-            <label><input id="customScale" type="checkbox"> Custom scaling for all images</label>
+            <label><input id="customShare" type="checkbox"><span data-i18n="customShareAll">Custom share for all images</span></label>
+            <label><input id="customScale" type="checkbox"><span data-i18n="customScaleAll">Custom scaling for all images</span></label>
           </div>
-          <button class="mini-btn" id="equalizeAssetSettings" type="button">Equalize shares &amp; scales</button>
-          <div class="range-row" id="globalImageScaleRow"><label class="palette-label" for="globalImageScale">Image scale</label><input id="globalImageScale" type="range" min="20" max="200" value="100" step="5"><output class="range-value" id="globalImageScaleLabel">%</output></div>
-          <div class="range-row" id="pictureSpacingRow"><label class="palette-label" for="pictureSpacing">Picture spacing</label><input id="pictureSpacing" type="range" min="0" max="15" value="2" step="0.5"><output class="range-value" id="pictureSpacingLabel">cm</output></div>
+          <button class="mini-btn" id="equalizeAssetSettings" type="button" data-i18n="equalizeSharesScales">Equalize shares &amp; scales</button>
+          <div class="range-row" id="globalImageScaleRow"><label class="palette-label" for="globalImageScale" data-i18n="imageScale">Image scale</label><input id="globalImageScale" type="range" min="20" max="200" value="100" step="5" aria-label="Image scale" data-i18n-aria-label="imageScale"><output class="range-value" id="globalImageScaleLabel">%</output></div>
+          <div class="range-row" id="pictureSpacingRow"><label class="palette-label" for="pictureSpacing" data-i18n="pictureSpacing">Picture spacing</label><input id="pictureSpacing" type="range" min="0" max="15" value="2" step="0.5" aria-label="Picture spacing" data-i18n-aria-label="pictureSpacing"><output class="range-value" id="pictureSpacingLabel">cm</output></div>
         </div>
         <div class="asset-list" id="assetList"></div>
-        <p class="helper">Use “Split apart” on a sheet of images separated by whitespace. “Remove BG” works best on pictures with a simple, solid background.</p>
+        <p class="helper" data-i18n="pictureHelper">Use “Split apart” on a sheet of images separated by whitespace. “Remove BG” works best on pictures with a simple, solid background.</p>
       </section>
     </aside>
 
     <section class="stage">
       <div class="stage-head">
-        <div><h2>Your paper preview</h2><p id="dimensions">60 × 100 cm · scaled preview</p></div>
+        <div><h2 data-i18n="paperPreview">Your paper preview</h2><p id="dimensions">60 × 100 cm · scaled preview</p></div>
         <div class="actions">
-          <div class="zoom-controls" role="group" aria-label="Preview zoom">
-            <button class="button" id="zoomOutButton" type="button" aria-label="Zoom out" title="Zoom out">−</button>
+          <div class="zoom-controls" role="group" aria-label="Preview zoom" data-i18n-aria-label="previewZoom">
+            <button class="button" id="zoomOutButton" type="button" aria-label="Zoom out" title="Zoom out" data-i18n-aria-label="zoomOut" data-i18n-title="zoomOut">−</button>
             <span class="zoom-level" id="zoomLevel" aria-live="polite">100%</span>
-            <button class="button" id="zoomInButton" type="button" aria-label="Zoom in" title="Zoom in">+</button>
-            <button class="button" id="fitWidthButton" type="button" aria-label="Fit whole sheet" title="Fit whole sheet">Fit</button>
+            <button class="button" id="zoomInButton" type="button" aria-label="Zoom in" title="Zoom in" data-i18n-aria-label="zoomIn" data-i18n-title="zoomIn">+</button>
+            <button class="button" id="fitWidthButton" type="button" aria-label="Fit whole sheet" title="Fit whole sheet" data-i18n-aria-label="fitWholeSheet" data-i18n-title="fitWholeSheet" data-i18n="fit">Fit</button>
           </div>
-          <button class="button" id="shuffleButton">⟳ <span>Shuffle</span></button>
-          <button class="button" id="downloadButton">↓ <span>Download SVG</span></button>
-          <button class="button primary" id="printButton">▣ <span>Print</span></button>
+          <button class="button" id="shuffleButton">⟳ <span data-i18n="shuffle">Shuffle</span></button>
+          <details class="export-menu" id="exportMenu">
+            <summary class="button export-menu-trigger" id="exportMenuTrigger" aria-label="SVG options" data-i18n-aria-label="svgOptions">SVG <span aria-hidden="true">▾</span></summary>
+            <div class="export-menu-list" role="group" aria-label="SVG options" data-i18n-aria-label="svgOptions">
+              <button class="button export-option" id="downloadButton" type="button"><span aria-hidden="true">↓</span><span data-i18n="downloadSvg">Download SVG</span></button>
+              <button class="button export-option" id="shareSvgButton" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 16.08c-.76 0-1.44.3-1.96.77l-7.12-4.16a3.3 3.3 0 0 0 0-1.38l7.05-4.11A3 3 0 1 0 15 5c0 .23.03.46.08.68L8.03 9.79a3 3 0 1 0 0 4.42l7.12 4.16c-.05.2-.08.41-.08.63A2.93 2.93 0 1 0 18 16.08Z"/></svg><span data-i18n="shareSvgButton">Share SVG</span></button>
+              <button class="button export-option" id="printButton" type="button"><span aria-hidden="true">▣</span><span data-i18n="print">Print</span></button>
+            </div>
+          </details>
         </div>
       </div>
-      <div class="preview-area" id="previewArea" aria-label="Paper preview. Scroll to zoom, drag to move around.">
-        <div class="paper" id="paper"><svg id="artwork" xmlns="http://www.w3.org/2000/svg"></svg><div class="paper-caption">Your custom print</div></div>
+      <div class="preview-area" id="previewArea" aria-label="Paper preview. Scroll to zoom, drag to move around." data-i18n-aria-label="previewInstructions">
+        <div class="paper" id="paper"><svg id="artwork" xmlns="http://www.w3.org/2000/svg"></svg><div class="paper-caption" data-i18n="customPrint">Your custom print</div></div>
       </div>
-      <div class="stage-foot"><span>Preview zoom is for viewing only · artwork exports at your exact dimensions</span><span>Made with care ✳</span></div>
+      <div class="stage-foot"><span data-i18n="previewNote">Preview zoom is for viewing only · artwork exports at your exact dimensions</span><span data-i18n="madeWithCare">Made with care ✳</span></div>
     </section>
   </main>
   <div class="notice" id="notice" role="status" aria-live="polite" hidden>
     <span class="notice-message" id="noticeMessage"></span>
-    <button class="notice-dismiss" id="dismissNotice" type="button" aria-label="Dismiss message">×</button>
+    <button class="notice-dismiss" id="dismissNotice" type="button" aria-label="Dismiss message" data-i18n-aria-label="dismissMessage">×</button>
   </div>
+  <dialog class="design-dialog" id="designManagerDialog" aria-labelledby="designDialogTitle">
+    <div class="design-dialog-header">
+      <h2 id="designDialogTitle" data-i18n="savedDesigns">Saved designs</h2>
+      <button class="design-dialog-close" id="closeDesignManagerButton" type="button" aria-label="Close dialog" data-i18n-aria-label="closeDialog">×</button>
+    </div>
+    <div class="design-dialog-body">
+      <p class="design-dialog-note" data-i18n="savedDesignsDescription">Designs are stored only in this browser on this website. They are not uploaded or shared.</p>
+      <form id="saveDesignForm">
+        <label class="design-name-field" for="designName">
+          <span data-i18n="designName">Design name</span>
+          <input id="designName" type="text" maxlength="80" required data-i18n-placeholder="designNamePlaceholder" placeholder="e.g. Birthday wrapping paper">
+        </label>
+        <div class="design-save-actions">
+          <button class="button primary" id="saveCurrentDesignButton" type="submit" data-i18n="saveDesign">Save design</button>
+          <button class="button" id="saveNewDesignButton" type="button" data-i18n="saveAsNew">Save as new</button>
+        </div>
+      </form>
+      <p class="active-design-message" id="activeDesignMessage">Current design is not saved yet.</p>
+      <h3 data-i18n="yourSavedDesigns">Your saved designs</h3>
+      <p class="saved-design-empty" id="savedDesignEmpty" data-i18n="noSavedDesigns">No saved designs yet.</p>
+      <div class="saved-design-list" id="savedDesignList" role="list"></div>
+      <p class="design-dialog-status" id="designDialogStatus" role="status" aria-live="polite"></p>
+    </div>
+  </dialog>
   <script src="scripts/pattern.js"></script>
   <script src="scripts/image-processing.js"></script>
+  <script src="scripts/i18n.js"></script>
+  <script src="scripts/design-storage.js"></script>
   <script src="scripts/app.js"></script>
 </body>
 </html>
