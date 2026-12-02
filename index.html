@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f4ee">
+  <title>CraftWr.app — Custom wrapping paper</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #25342d;
+      --muted: #788078;
+      --line: #e6e5dc;
+      --paper: #fffefa;
+      --canvas: #f0eee7;
+      --green: #2f624b;
+      --green-dark: #234a38;
+      --coral: #e17d61;
+      --radius: 16px;
+      font-family: "Segoe UI", "Helvetica Neue", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f6f4ee; color: var(--ink); }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    .topbar {
+      height: 72px; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 36px; border-bottom: 1px solid var(--line); background: rgba(255,254,250,.88);
+    }
+    .brand-logo { display: block; width: auto; height: 48px; max-width: min(38vw, 320px); object-fit: contain; }
+    .topnote { color: var(--muted); font-size: 13px; }
+    .app { display: grid; grid-template-columns: minmax(350px, 430px) minmax(0, 1fr); height: calc(100vh - 72px); height: calc(100dvh - 72px); min-height: 0; }
+    .sidebar { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 28px 30px 34px 36px; border-right: 1px solid var(--line); background: var(--paper); }
+    .eyebrow { color: var(--green); font-size: 10px; font-weight: 750; letter-spacing: 1.6px; text-transform: uppercase; }
+    h1 { margin: 9px 0 5px; font: 600 28px/1.2 Georgia, serif; letter-spacing: -.45px; }
+    .intro { margin: 0 0 24px; color: var(--muted); font-size: 13px; line-height: 1.55; }
+    .section { padding: 20px 0; border-top: 1px solid var(--line); }
+    .section-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 13px; }
+    .background-heading { margin-top: 16px; }
+    .section-heading h2 { margin: 0; font-size: 13px; font-weight: 700; }
+    .section-heading span { color: var(--muted); font-size: 11px; }
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
+    .paper-stock { display: grid; gap: 7px; margin-top: 12px; color: #69736b; font-size: 11px; font-weight: 600; }
+    .paper-stock-options { display: flex; gap: 8px; }
+    .paper-stock-option {
+      display: flex; align-items: center; gap: 7px; padding: 6px 9px; border: 1px solid var(--line);
+      border-radius: 8px; background: #fff; color: #606b62; font-size: 10px; font-weight: 500;
+    }
+    .paper-stock-option:hover { border-color: #aac3af; }
+    .paper-stock-option.selected { border-color: var(--green); box-shadow: 0 0 0 1px var(--green); }
+    .paper-stock-sample { width: 28px; height: 23px; border: 1px solid #0002; border-radius: 4px; }
+    .paper-stock-sample.kraft { background: #d8b98f; }
+    .paper-stock-sample.white { background: #fffefa; }
+    .field label { display: block; margin: 0 0 6px; color: #69736b; font-size: 11px; font-weight: 600; }
+    .input-wrap { position: relative; }
+    input[type="number"], select {
+      width: 100%; height: 39px; padding: 0 36px 0 11px; border: 1px solid #dedfd5;
+      border-radius: 8px; background: #fff; color: var(--ink); outline: none;
+    }
+    input[type="number"]:focus, select:focus { border-color: #75a087; box-shadow: 0 0 0 3px #75a08722; }
+    .unit { position: absolute; right: 11px; top: 11px; color: #90978e; font-size: 11px; pointer-events: none; }
+    .preset-row { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+    .chip {
+      padding: 6px 10px; border: 1px solid var(--line); border-radius: 20px;
+      background: #fff; color: #677068; font-size: 10px;
+    }
+    .chip:hover, .chip.selected { border-color: #aac3af; background: #f0f5ef; color: var(--green-dark); }
+    .motif-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+    .motif-option {
+      height: 66px; padding: 7px 4px 6px; border: 1px solid var(--line); border-radius: 10px;
+      background: #fff; color: #606b62; font-size: 10px; transition: .15s ease;
+    }
+    .motif-option .icon { display: block; margin-bottom: 4px; font-size: 21px; }
+    .motif-option[data-motif="plain"] { display: grid; place-items: center; }
+    .motif-option:hover { transform: translateY(-1px); border-color: #c4d2c3; }
+    .motif-option.selected { border: 1.5px solid var(--green); background: #f0f5ef; color: var(--green-dark); }
+    .palette { display: flex; align-items: center; gap: 9px; margin-top: 13px; }
+    .palette[hidden], .background-controls[hidden] { display: none; }
+    .palette-label { color: var(--muted); font-size: 11px; margin-right: auto; }
+    .swatch { width: 22px; height: 22px; padding: 0; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #d8d8ce; }
+    .swatch.selected { box-shadow: 0 0 0 2px var(--green); }
+    .mode-list { display: grid; gap: 7px; }
+    .mode-option {
+      display: flex; align-items: flex-start; gap: 9px; padding: 9px 10px; border: 1px solid var(--line);
+      border-radius: 9px; cursor: pointer; background: #fff;
+    }
+    .mode-option:has(input:checked) { border-color: #a8c0aa; background: #f5f8f3; }
+    .mode-option input { margin: 2px 0 0; accent-color: var(--green); }
+    .mode-copy strong { display: block; font-size: 11px; }
+    .mode-copy small { display: block; margin-top: 2px; color: var(--muted); font-size: 10px; }
+    .range-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+    .range-row[hidden], .custom-length[hidden] { display: none !important; }
+    input[type="range"] { flex: 1; accent-color: var(--green); }
+    .range-number-control { display: flex; flex: 1; min-width: 0; align-items: center; gap: 8px; }
+    .range-number-control input[type="range"] { min-width: 30px; }
+    .range-number-control input[type="number"] { width: 58px; min-width: 48px; padding: 4px 5px; font-size: 11px; }
+    .range-value { min-width: 46px; color: var(--muted); font-size: 11px; text-align: right; }
+    .upload {
+      position: relative; display: flex; align-items: center; gap: 11px; padding: 13px;
+      border: 1px dashed #c9cfc5; border-radius: 10px; background: #fbfcf8; cursor: pointer;
+    }
+    .upload:hover, .upload.dragover { border-color: var(--green); background: #f3f7f1; }
+    .upload-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: #e9eee5; color: var(--green); font-size: 18px; }
+    .upload strong { display: block; font-size: 11px; }
+    .upload small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; }
+    .upload input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+    .asset-list { display: grid; gap: 8px; margin-top: 10px; }
+    .asset { display: flex; align-items: center; gap: 9px; padding: 8px; border: 1px solid var(--line); border-radius: 9px; }
+    .asset-thumbnail { position: relative; display: block; flex: none; width: 42px; height: 42px; }
+    .asset-thumbnail img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 6px; background: #f4f3ee; }
+    .asset-warning { position: absolute; top: -5px; right: -5px; display: grid; width: 19px; height: 19px; place-items: center; border: 1px solid #fff; border-radius: 50%; background: #a53d2f; color: #fff; font-size: 13px; font-weight: 700; line-height: 1; cursor: help; }
+    .asset-warning[hidden] { display: none; }
+    .asset-info { flex: 1; min-width: 0; }
+    .asset-info strong { display: block; overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+    .asset-info small { display: block; margin-top: 3px; color: var(--muted); font-size: 9px; }
+    .asset { flex-wrap: wrap; }
+    .asset-settings { display: grid; width: 100%; gap: 7px; padding: 7px 2px 2px; border-top: 1px solid var(--line); }
+    .asset-setting-row { display: flex; min-width: 0; align-items: center; gap: 10px; font-size: 9px; }
+    .asset-setting-row[hidden] { display: none !important; }
+    .asset-setting-row > label { flex: 0 0 auto; }
+    .asset-scale-controls { display: inline-flex; align-items: center; gap: 5px; }
+    .asset-setting { display: flex; min-width: 0; align-items: center; gap: 5px; color: #69736b; font-size: 9px; }
+    .asset-scale-controls[hidden], .asset-setting[hidden] { display: none !important; }
+    .asset-setting .range-number-control { gap: 3px; }
+    .asset-setting .range-number-control input[type="range"] { width: 60px; min-width: 24px; }
+    .asset-setting .range-number-control input[type="number"] { width: 42px; min-width: 38px; padding: 3px 2px; font-size: 9px; }
+    .asset-setting input[type="checkbox"] { margin: 0; accent-color: var(--green); }
+    .asset-setting.is-disabled { opacity: .5; }
+    .asset-value { min-width: 22px; color: var(--muted); text-align: right; }
+    .split-editor { display: grid; width: 100%; gap: 9px; padding: 9px 2px 2px; border-top: 1px solid var(--line); }
+    .split-editor[hidden] { display: none; }
+    .split-editor-help { margin: 0; color: var(--muted); font-size: 9px; line-height: 1.4; }
+    .split-preview-stage { position: relative; max-width: 100%; margin-inline: auto; overflow: hidden; background: #f4f3ee; }
+    .split-preview-image { display: block; width: 100%; height: 100%; }
+    .split-region { position: absolute; border: 2px solid #e17d61; background: #e17d611a; pointer-events: none; }
+    .split-region-label { position: absolute; top: 0; left: 0; padding: 1px 4px; background: #a84732; color: white; font-size: 10px; line-height: 1.4; }
+    .split-editor-controls { display: grid; gap: 5px; }
+    .split-editor-control { display: grid; grid-template-columns: 90px minmax(0, 1fr) 56px; align-items: center; gap: 6px; color: #69736b; font-size: 10px; }
+    .split-editor-control input[type="range"] { min-width: 0; }
+    .split-editor-control .range-number-control { gap: 4px; }
+    .split-editor-control .range-number-control input[type="number"] { width: 46px; min-width: 40px; padding: 3px 4px; font-size: 9px; }
+    .split-editor-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .split-result-count { color: var(--muted); font-size: 10px; }
+    .split-commit-btn:disabled { opacity: .5; cursor: not-allowed; }
+    .image-layout { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 16px; }
+    .image-layout label { display: grid; gap: 5px; color: var(--muted); font-size: 10px; }
+    .image-layout select { height: 34px; padding: 0 8px; font-size: 11px; }
+    .global-image-settings { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 11px; }
+    .global-image-settings label { display: flex; align-items: center; gap: 5px; color: #69736b; font-size: 10px; }
+    .global-image-settings input { margin: 0; accent-color: var(--green); }
+    .picture-patterns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
+    .picture-pattern-option {
+      display: grid; justify-items: center; gap: 5px; padding: 6px 3px; border: 1px solid var(--line);
+      border-radius: 8px; background: #fff; color: #606b62; font-size: 9px;
+    }
+    .picture-pattern-option:hover { border-color: #aac3af; }
+    .picture-pattern-option.selected { border-color: var(--green); background: #f0f5ef; color: var(--green-dark); }
+    .pattern-preview { display: grid; width: 35px; height: 27px; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: 3px; }
+    .pattern-preview i { width: 5px; height: 5px; align-self: center; justify-self: center; border-radius: 50%; background: #689175; }
+    .pattern-preview.honeycomb i:nth-child(-n + 3) { transform: translateY(1px); }
+    .pattern-preview.honeycomb i:nth-child(n + 4):nth-child(-n + 6) { transform: translate(6.333px, 0); }
+    .pattern-preview.honeycomb i:nth-child(n + 7) { transform: translateY(-1px); }
+    .pattern-preview.skewed i:nth-child(n + 4):nth-child(-n + 6) { transform: translateX(var(--skew-middle, 2px)); }
+    .pattern-preview.skewed i:nth-child(n + 7) { transform: translateX(var(--skew-last, 4px)); }
+    .pattern-preview.random i:nth-child(1) { transform: translate(4px, 3px); }
+    .pattern-preview.random i:nth-child(2) { transform: translate(-2px, 6px); }
+    .pattern-preview.random i:nth-child(3) { transform: translate(3px, -2px); }
+    .pattern-preview.random i:nth-child(4) { transform: translate(-4px, 1px); }
+    .pattern-preview.random i:nth-child(5) { transform: translate(2px, -3px); }
+    .pattern-preview.random i:nth-child(6) { transform: translate(-1px, 4px); }
+    .pattern-preview.random i:nth-child(7) { transform: translate(5px, -2px); }
+    .pattern-preview.random i:nth-child(8) { transform: translate(-3px, -4px); }
+    .pattern-preview.random i:nth-child(9) { transform: translate(1px, 2px); }
+    .asset-actions { display: flex; align-items: center; gap: 4px; }
+    .mini-btn { padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; background: white; color: #69736b; font-size: 9px; }
+    .mini-btn:hover { border-color: #b6c8b7; color: var(--green); }
+    .remove-btn { padding: 4px 7px; border: 0; background: transparent; color: #969b92; font-size: 16px; }
+    .remove-btn:hover { color: #b74938; }
+    .helper { margin: 9px 0 0; color: #899087; font-size: 10px; line-height: 1.5; }
+    .stage { display: flex; min-width: 0; min-height: 0; flex-direction: column; padding: 25px 32px 28px; background: var(--canvas); }
+    .stage-head { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-bottom: 18px; }
+    .stage-head h2 { margin: 0; font: 600 19px Georgia, serif; }
+    .stage-head p { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
+    .actions { display: flex; align-items: center; gap: 8px; }
+    .zoom-controls { display: flex; align-items: center; gap: 4px; padding: 3px; border: 1px solid #d6d7cd; border-radius: 8px; background: #fff; }
+    .zoom-controls .button { width: 32px; height: 30px; justify-content: center; padding: 0; border: 0; }
+    .zoom-level { min-width: 42px; color: var(--muted); font-size: 10px; text-align: center; }
+    .button { display: inline-flex; height: 38px; align-items: center; justify-content: center; gap: 7px; padding: 0 13px; border: 1px solid #d6d7cd; border-radius: 8px; background: #fff; color: var(--ink); font-size: 11px; font-weight: 650; }
+    .button:hover { background: #f8f8f4; }
+    .button.primary { border-color: var(--green); background: var(--green); color: white; }
+    .button.primary:hover { background: var(--green-dark); }
+    .preview-area { position: relative; display: flex; flex: 1; min-height: 0; align-items: flex-start; justify-content: flex-start; overflow: auto; scrollbar-gutter: stable; padding: 25px; border: 1px solid #e1dfd5; border-radius: 13px; background-color: #f8f7f2; background-image: radial-gradient(#dfddd3 0.65px, transparent .65px); background-size: 13px 13px; cursor: grab; }
+    .preview-area.dragging { cursor: grabbing; user-select: none; }
+    .paper {
+      position: relative; flex: none; margin-inline: auto; background: white;
+      box-shadow: 0 7px 24px #28372d22, 0 1px 3px #28372d16; overflow: hidden;
+    }
+    .paper svg { display: block; width: 100%; height: 100%; }
+    .paper-caption { position: absolute; right: 10px; bottom: 9px; padding: 5px 7px; border-radius: 4px; background: #ffffffc9; color: #6c756d; font-size: 9px; }
+    .stage-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 13px; color: #7d857d; font-size: 10px; }
+    .notice { position: fixed; right: 22px; bottom: 20px; z-index: 5; display: flex; align-items: flex-start; gap: 12px; max-width: 420px; padding: 11px 12px 11px 15px; border-radius: 9px; background: #293d32; color: white; box-shadow: 0 4px 18px #0002; font-size: 12px; opacity: 0; pointer-events: none; transform: translateY(8px); transition: .2s; }
+    .notice.show { opacity: 1; pointer-events: auto; transform: translateY(0); }
+    .notice-message { flex: 1; }
+    .notice-dismiss { flex: none; padding: 0 2px; border: 0; background: transparent; color: white; font: inherit; font-size: 17px; line-height: 1; cursor: pointer; }
+    @media (max-width: 900px) {
+      .app { grid-template-columns: minmax(310px, 390px) minmax(0, 1fr); }
+      .sidebar { padding: 24px 20px; }
+      .stage { padding: 22px 18px; }
+      .preview-area { padding: 17px; }
+    }
+    @media (max-width: 700px) {
+      .topbar { height: 60px; padding: 0 18px; }
+      .topnote { display: none; }
+      .app { display: flex; height: auto; min-height: 0; flex-direction: column; }
+      .sidebar { order: 2; min-height: auto; overflow: visible; border-right: 0; }
+      .stage { order: 1; min-height: 590px; padding: 20px 14px; }
+      .preview-area { min-height: 420px; }
+      .stage-head { align-items: flex-start; flex-direction: column; }
+      .stage-head .actions { width: 100%; flex-wrap: wrap; }
+      .actions .button { flex: 1; }
+    }
+    @media print {
+      @page { margin: 0; }
+      body { background: white; }
+      .topbar, .sidebar, .stage-head, .stage-foot, .paper-caption, .notice { display: none !important; }
+      .app, .stage, .preview-area { display: block; width: auto; min-height: 0; padding: 0; border: 0; overflow: visible; background: white; }
+      .paper { width: auto !important; height: auto !important; max-height: none; margin: 0; overflow: visible; box-shadow: none; break-after: avoid; }
+      .paper svg { width: 100%; height: 100%; }
+    }
+  </style>
+  <style id="printPageStyle"></style>
+</head>
+<body>
+  <header class="topbar">
+    <img class="brand-logo" src="assets/craftwr-app-logo.png" alt="CraftWr.app">
+    <div class="topnote">A little paper magic, made by you</div>
+  </header>
+  <main class="app">
+    <aside class="sidebar">
+      <div class="eyebrow">Your wrapping paper studio</div>
+      <h1>Make it a wrap.</h1>
+      <p class="intro">Design a one-of-a-kind print for your next celebration. Choose a pattern, add your own pictures, and make it yours.</p>
+
+      <section class="section">
+        <div class="section-heading"><h2>Paper size</h2><span id="paperWidthLabel">60 cm wide</span></div>
+        <div class="preset-row">
+          <button class="chip" data-length="84.1">60 × 84.1 cm</button>
+          <button class="chip selected" data-length="100">60 × 100 cm</button>
+          <button class="chip" data-length="200">60 × 200 cm</button>
+          <button class="chip" data-length="300">60 × 300 cm</button>
+          <button class="chip" data-length="custom">60 × custom length</button>
+          <button class="chip" data-size="a4">A4 · 21 × 29.7 cm</button>
+        </div>
+        <div class="field custom-length" id="customLengthField" hidden><label for="paperLength">Custom length (20–500 cm)</label><div class="input-wrap"><input id="paperLength" type="number" min="20" max="500" value="100" step="1"><span class="unit">cm</span></div></div>
+        <div class="paper-stock">
+          <span>Paper stock</span>
+          <div class="paper-stock-options" role="group" aria-label="Paper stock">
+            <button class="paper-stock-option selected" type="button" data-stock="kraft" aria-label="Brown kraft paper" aria-pressed="true">
+              <span class="paper-stock-sample kraft" aria-hidden="true"></span><span>Kraft</span>
+            </button>
+            <button class="paper-stock-option" type="button" data-stock="white" aria-label="White paper" aria-pressed="false">
+              <span class="paper-stock-sample white" aria-hidden="true"></span><span>White</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-heading"><h2>Choose a little mood</h2><span>Background motif</span></div>
+        <div class="motif-grid" id="motifGrid">
+          <button class="motif-option selected" data-motif="plain">Plain</button>
+          <button class="motif-option" data-motif="christmas"><span class="icon">❄</span>Winter</button>
+          <button class="motif-option" data-motif="birthday"><span class="icon">✦</span>Birthday</button>
+          <button class="motif-option" data-motif="hearts"><span class="icon">♡</span>Hearts</button>
+          <button class="motif-option" data-motif="botanical"><span class="icon">❋</span>Botanical</button>
+        </div>
+        <div class="palette" id="palette">
+          <span class="palette-label">Color story</span>
+          <button class="swatch selected" aria-label="Pine and cranberry" title="Pine and cranberry" data-palette="pine" style="background:linear-gradient(135deg,#3b684f 50%,#bb5c53 50%)"></button>
+          <button class="swatch" aria-label="Blue and gold" title="Blue and gold" data-palette="blue" style="background:linear-gradient(135deg,#5784a0 50%,#e6b75f 50%)"></button>
+          <button class="swatch" aria-label="Rose and plum" title="Rose and plum" data-palette="rose" style="background:linear-gradient(135deg,#d78383 50%,#806181 50%)"></button>
+          <button class="swatch" aria-label="Sage and terracotta" title="Sage and terracotta" data-palette="sage" style="background:linear-gradient(135deg,#8b9b76 50%,#ca805f 50%)"></button>
+        </div>
+        <div class="background-controls" id="backgroundControls">
+          <div class="section-heading background-heading"><h2>Background layout</h2><span>Independent of pictures</span></div>
+          <div class="mode-list">
+            <label class="mode-option"><input type="radio" name="backgroundLayout" value="regular" checked><span class="mode-copy"><strong>Uniform repeat</strong><small>Evenly spaced, consistent motifs</small></span></label>
+            <label class="mode-option"><input type="radio" name="backgroundLayout" value="random"><span class="mode-copy"><strong>Playful scatter</strong><small>Varied positions and sizes</small></span></label>
+          </div>
+          <div class="range-row"><span class="palette-label">Background density</span><input id="backgroundDensity" type="range" min="0" max="100" value="58"></div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-heading"><h2>Your pictures</h2><span id="assetCount">Optional</span></div>
+        <label class="upload" id="dropZone">
+          <span class="upload-icon">＋</span>
+          <span><strong>Add your own pictures</strong><small>PNG, JPG, or WebP · images stay on your device</small></span>
+          <input id="imageUpload" type="file" accept="image/png,image/jpeg,image/webp" multiple>
+        </label>
+        <div id="pictureControls" hidden>
+          <div class="section-heading background-heading"><h2>Picture pattern</h2></div>
+          <div class="picture-patterns" role="group" aria-label="Picture pattern">
+            <button class="picture-pattern-option" type="button" data-pattern="square" aria-pressed="false" aria-label="Square pattern">
+              <span class="pattern-preview square" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span>Square</span>
+            </button>
+            <button class="picture-pattern-option selected" type="button" data-pattern="honeycomb" aria-pressed="true" aria-label="Honeycomb pattern">
+              <span class="pattern-preview honeycomb" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span>Honeycomb</span>
+            </button>
+            <button class="picture-pattern-option" type="button" data-pattern="skewed" aria-pressed="false" aria-label="Skewed pattern">
+              <span class="pattern-preview skewed" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span>Skewed</span>
+            </button>
+            <button class="picture-pattern-option" type="button" data-pattern="random" aria-pressed="false" aria-label="Random placement">
+              <span class="pattern-preview random" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span>Random</span>
+            </button>
+          </div>
+          <div class="range-row" id="skewAmountRow" hidden><label class="palette-label" for="skewAmount">Skew amount</label><input id="skewAmount" type="range" min="0" max="50" value="20" step="1"><output class="range-value" id="skewAmountLabel">%</output></div>
+          <div class="image-layout">
+            <label>Image order
+              <select id="imageOrder">
+                <option value="same">Keep image order</option>
+                <option value="random" selected>Randomize images</option>
+              </select>
+            </label>
+          </div>
+          <div class="global-image-settings">
+            <label><input id="customShare" type="checkbox"> Custom share for all images</label>
+            <label><input id="customScale" type="checkbox"> Custom scaling for all images</label>
+          </div>
+          <button class="mini-btn" id="equalizeAssetSettings" type="button">Equalize shares &amp; scales</button>
+          <div class="range-row" id="globalImageScaleRow"><label class="palette-label" for="globalImageScale">Image scale</label><input id="globalImageScale" type="range" min="20" max="200" value="100" step="5"><output class="range-value" id="globalImageScaleLabel">%</output></div>
+          <div class="range-row" id="pictureSpacingRow"><label class="palette-label" for="pictureSpacing">Picture spacing</label><input id="pictureSpacing" type="range" min="0" max="15" value="2" step="0.5"><output class="range-value" id="pictureSpacingLabel">cm</output></div>
+        </div>
+        <div class="asset-list" id="assetList"></div>
+        <p class="helper">Use “Split apart” on a sheet of images separated by whitespace. “Remove BG” works best on pictures with a simple, solid background.</p>
+      </section>
+    </aside>
+
+    <section class="stage">
+      <div class="stage-head">
+        <div><h2>Your paper preview</h2><p id="dimensions">60 × 100 cm · scaled preview</p></div>
+        <div class="actions">
+          <div class="zoom-controls" role="group" aria-label="Preview zoom">
+            <button class="button" id="zoomOutButton" type="button" aria-label="Zoom out" title="Zoom out">−</button>
+            <span class="zoom-level" id="zoomLevel" aria-live="polite">100%</span>
+            <button class="button" id="zoomInButton" type="button" aria-label="Zoom in" title="Zoom in">+</button>
+            <button class="button" id="fitWidthButton" type="button" aria-label="Fit whole sheet" title="Fit whole sheet">Fit</button>
+          </div>
+          <button class="button" id="shuffleButton">⟳ <span>Shuffle</span></button>
+          <button class="button" id="downloadButton">↓ <span>Download SVG</span></button>
+          <button class="button primary" id="printButton">▣ <span>Print</span></button>
+        </div>
+      </div>
+      <div class="preview-area" id="previewArea" aria-label="Paper preview. Scroll to zoom, drag to move around.">
+        <div class="paper" id="paper"><svg id="artwork" xmlns="http://www.w3.org/2000/svg"></svg><div class="paper-caption">Your custom print</div></div>
+      </div>
+      <div class="stage-foot"><span>Preview zoom is for viewing only · artwork exports at your exact dimensions</span><span>Made with care ✳</span></div>
+    </section>
+  </main>
+  <div class="notice" id="notice" role="status" aria-live="polite" hidden>
+    <span class="notice-message" id="noticeMessage"></span>
+    <button class="notice-dismiss" id="dismissNotice" type="button" aria-label="Dismiss message">×</button>
+  </div>
+  <script src="scripts/pattern.js"></script>
+  <script src="scripts/image-processing.js"></script>
+  <script src="scripts/app.js"></script>
+</body>
+</html>

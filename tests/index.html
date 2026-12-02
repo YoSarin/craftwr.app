@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f4ee">
+  <title>CraftWr.app — Browser tests</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/jasmine-core@5.1.1/lib/jasmine-core/jasmine.css">
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: "Segoe UI", "Helvetica Neue", sans-serif;
+      color: #25342d;
+      background: #f6f4ee;
+    }
+    body { max-width: 1000px; margin: 0 auto; padding: 28px 22px; }
+    header { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+    h1 { margin: 0; font: 600 28px Georgia, serif; }
+    p { color: #788078; font-size: 13px; line-height: 1.5; }
+    .run-tests { padding: 10px 15px; border: 0; border-radius: 8px; background: #2f624b; color: white; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+    .run-tests:disabled { opacity: .6; cursor: wait; }
+    .jasmine_html-reporter { margin-top: 20px; }
+    iframe { position: fixed; left: -10000px; top: 0; width: 1100px; height: 900px; border: 0; }
+    @media (max-width: 600px) {
+      body { padding: 20px 14px; }
+      header { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>CraftWr.app browser tests</h1>
+      <p>Jasmine runs unit tests for pattern functions and functional tests against the app in a browser. No Node.js or build step is required. The test runner loads Jasmine 5.1.1 from jsDelivr.</p>
+    </div>
+    <button class="run-tests" id="runTests" type="button">Run all</button>
+  </header>
+  <iframe id="appFrame" title="Wrapping paper app test fixture"></iframe>
+  <script src="https://cdn.jsdelivr.net/npm/jasmine-core@5.1.1/lib/jasmine-core/jasmine.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jasmine-core@5.1.1/lib/jasmine-core/jasmine-html.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jasmine-core@5.1.1/lib/jasmine-core/boot0.js"></script>
+  <script src="../scripts/pattern.js"></script>
+  <script src="../scripts/image-processing.js"></script>
+  <script src="scripts/unit-tests.js"></script>
+  <script src="scripts/functional-tests.js"></script>
+  <script src="scripts/test-config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jasmine-core@5.1.1/lib/jasmine-core/boot1.js"></script>
+</body>
+</html>
