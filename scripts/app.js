@@ -3,6 +3,8 @@
       const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
       const { formatDateTime, formatNumber, plural, t } = window.CraftWrI18n;
       const designStorage = window.CraftWrDesignStorage;
+      const rasterResolutions = [150, 300, 600];
+      const previewResolution = 300;
       const state = {
         motif: "plain", palette: "pine", backgroundLayout: "regular", backgroundDensity: 58,
         picturePattern: "honeycomb", imageOrder: "random", pictureSpacing: 2, globalImageScale: 100, skewAmount: 20,
@@ -102,6 +104,65 @@
         range.parentNode.insertBefore(control, range);
         control.append(range, number);
       }
+      function physicalAssetSize(asset) {
+        const customScale = state.customScale
+          ? Math.max(Number(asset.scaleMin ?? 85), Number(asset.scaleMax ?? 115)) / 100
+          : 1;
+        return 5 * state.globalImageScale / 100 * customScale;
+      }
+      function rasterVariantKey(asset) {
+        const maxPixels = Math.ceil(physicalAssetSize(asset) * 600 / 2.54);
+        return `${asset.rasterRevision || 0}:${maxPixels}`;
+      }
+      function hasCurrentRasterVariants(asset) {
+        return asset.rasterVariants?.key === rasterVariantKey(asset);
+      }
+      function getRasterVariant(asset, dpi) {
+        if (hasCurrentRasterVariants(asset)) return asset.rasterVariants[dpi];
+        if (asset.rasterVariants?.revision === (asset.rasterRevision || 0)) {
+          return asset.rasterVariants[dpi];
+        }
+        return null;
+      }
+      function ensureRasterVariants(asset) {
+        const key = rasterVariantKey(asset);
+        if (asset.rasterVariants?.key === key) return Promise.resolve();
+        if (asset.rasterFailureKey === key) return Promise.resolve();
+        if (asset.rasterPreparation?.key === key) return asset.rasterPreparation.promise;
+        const revision = asset.rasterRevision || 0;
+        const promise = window.PaperfolkImageProcessing.createRasterVariants(
+          asset.data,
+          physicalAssetSize(asset),
+          rasterResolutions
+        ).then(variants => {
+          if (!state.assets.includes(asset) || revision !== (asset.rasterRevision || 0) ||
+              key !== rasterVariantKey(asset)) return;
+          asset.rasterVariants = { ...variants, key, revision };
+          asset.kraftData = variants[previewResolution].kraftData;
+          if (!asset.processed) asset.originalKraftData = asset.kraftData;
+          render();
+        }).catch(error => {
+          if (state.assets.includes(asset) && revision === (asset.rasterRevision || 0) &&
+              key === rasterVariantKey(asset)) {
+            asset.rasterFailureKey = key;
+          }
+          throw error;
+        }).finally(() => {
+          if (asset.rasterPreparation?.key === key) delete asset.rasterPreparation;
+        });
+        asset.rasterPreparation = { key, promise };
+        return promise;
+      }
+      function scheduleRasterVariants() {
+        state.assets.forEach(asset => {
+          ensureRasterVariants(asset).catch(error => {
+            showNotice(t("imageResolutionFailed", {
+              name: asset.name,
+              error: error.message || String(error)
+            }), "error");
+          });
+        });
+      }
       function render() {
         const width = state.width;
         const height = state.length;
@@ -124,7 +185,10 @@
           assets: state.assets.map(asset => ({
             ...asset,
             customScale: state.customScale,
-            data: state.paperStock === "kraft" ? asset.kraftData : asset.data
+            data: (getRasterVariant(asset, previewResolution) ||
+              { data: asset.data, kraftData: asset.kraftData })[
+              state.paperStock === "kraft" ? "kraftData" : "data"
+            ]
           })),
           picturePattern: state.picturePattern, imageOrder: state.imageOrder,
           pictureSpacing: state.pictureSpacing, globalImageScale: state.globalImageScale,
@@ -160,6 +224,7 @@
         $("#equalizeAssetSettings").hidden = !state.assets.length;
         $("#pictureControls").hidden = !state.assets.length;
         $("#skewAmountRow").hidden = state.picturePattern !== "skewed";
+        scheduleRasterVariants();
       }
       function getDesignSnapshot() {
         const assetFields = [
@@ -523,7 +588,7 @@
           const thumbnail = document.createElement("span");
           thumbnail.className = "asset-thumbnail";
           const image = document.createElement("img");
-          image.src = asset.data;
+          image.src = (getRasterVariant(asset, previewResolution) || { data: asset.data }).data;
           image.alt = "";
           const warning = document.createElement("span");
           warning.className = "asset-warning";
@@ -679,28 +744,42 @@
           const image = new Image();
           image.onerror = () => showNotice(t("openImageFailed", { name: file.name }), "error");
           image.onload = async () => {
-            let kraftData = reader.result;
-            let kraftProcessingError = "";
-            try {
-              kraftData = await window.PaperfolkImageProcessing.removeWhiteFromImage(reader.result);
-            } catch (error) {
-              kraftProcessingError = error.message || String(error);
-            }
-            state.assets.push({
+            const asset = {
               name: file.name, original: reader.result, data: reader.result,
-              kraftData, originalKraftData: kraftData,
-              kraftProcessingError,
               width: image.naturalWidth, height: image.naturalHeight, processed: false,
               ratio: 0, scaleMin: 100, scaleMax: 100,
-              allowRotation: false, onlyOnce: false
-            });
+              allowRotation: false, onlyOnce: false, rasterRevision: 0
+            };
+            try {
+              const variants = await window.PaperfolkImageProcessing.createRasterVariants(
+                asset.data,
+                physicalAssetSize(asset),
+                rasterResolutions
+              );
+              asset.rasterVariants = {
+                ...variants,
+                key: rasterVariantKey(asset),
+                revision: asset.rasterRevision
+              };
+              asset.kraftData = variants[previewResolution].kraftData;
+              asset.originalKraftData = asset.kraftData;
+            } catch (error) {
+              asset.kraftProcessingError = error.message || String(error);
+              asset.kraftData = asset.data;
+              asset.originalKraftData = asset.kraftData;
+              asset.rasterFailureKey = rasterVariantKey(asset);
+            }
+            state.assets.push(asset);
             window.PaperfolkPattern.setAssetShare(
               state.assets, state.assets.length - 1, Math.round(100 / state.assets.length)
             );
             syncAssetList();
             render();
-            if (kraftProcessingError) {
-              showNotice(t("prepareKraftFailed", { name: file.name, error: kraftProcessingError }), "warning");
+            if (asset.kraftProcessingError) {
+              showNotice(t("prepareKraftFailed", {
+                name: file.name,
+                error: asset.kraftProcessingError
+              }), "warning");
             }
           };
           image.src = reader.result;
@@ -718,19 +797,32 @@
           }
           const baseName = asset.name.replace(/\.[^.]+$/, "");
           const replacements = await Promise.all(parts.map(async (part, partIndex) => {
-            const kraftData = await window.PaperfolkImageProcessing.removeWhiteFromImage(part.data);
-            return {
+            const replacement = {
               ...asset,
               ...part,
               name: `${baseName} (part ${partIndex + 1})`,
               original: part.data,
-              kraftData,
-              originalKraftData: kraftData,
               ratio: asset.ratio / parts.length,
               processed: false,
               splitPart: true,
               splitEditorOpen: false,
-              splitSettings: null
+              splitSettings: null,
+              rasterRevision: 0
+            };
+            const variants = await window.PaperfolkImageProcessing.createRasterVariants(
+              replacement.data,
+              physicalAssetSize(replacement),
+              rasterResolutions
+            );
+            return {
+              ...replacement,
+              rasterVariants: {
+                ...variants,
+                key: rasterVariantKey(replacement),
+                revision: replacement.rasterRevision
+              },
+              kraftData: variants[previewResolution].kraftData,
+              originalKraftData: variants[previewResolution].kraftData
             };
           }));
           state.assets.splice(index, 1, ...replacements);
@@ -759,15 +851,25 @@
           output.data.set(cleaned.data);
           context.putImageData(output, 0, 0);
           const processedData = canvas.toDataURL("image/png");
-          let processedKraftData;
+          let processedVariants;
           try {
-            processedKraftData = await window.PaperfolkImageProcessing.removeWhiteFromImage(processedData);
+            processedVariants = await window.PaperfolkImageProcessing.createRasterVariants(
+              processedData,
+              physicalAssetSize(asset),
+              rasterResolutions
+            );
           } catch (error) {
             showNotice(t("prepareKraftFailed", { name: asset.name, error: error.message }), "error");
             return;
           }
           asset.data = processedData;
-          asset.kraftData = processedKraftData;
+          asset.rasterRevision = (asset.rasterRevision || 0) + 1;
+          asset.rasterVariants = {
+            ...processedVariants,
+            key: rasterVariantKey(asset),
+            revision: asset.rasterRevision
+          };
+          asset.kraftData = processedVariants[previewResolution].kraftData;
           asset.processed = true;
           syncAssetList();
           render();
@@ -779,13 +881,33 @@
         const asset = state.assets[index];
         asset.data = asset.original;
         asset.kraftData = asset.originalKraftData;
+        asset.rasterRevision = (asset.rasterRevision || 0) + 1;
+        delete asset.rasterVariants;
         asset.processed = false;
         syncAssetList();
         render();
       }
-      function createSvgBlob() {
+      function createArtworkForResolution(dpi) {
         const clone = $("#artwork").cloneNode(true);
         clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+        state.assets.forEach((asset, index) => {
+          const image = clone.querySelector(`#craftwr-app-image-${index} image`);
+          if (!image) return;
+          const currentVariants = hasCurrentRasterVariants(asset);
+          if (!currentVariants && asset.rasterFailureKey !== rasterVariantKey(asset)) {
+            throw new Error(t("imageResolutionPreparing"));
+          }
+          const variant = currentVariants ? asset.rasterVariants[dpi] : null;
+          if (currentVariants && !variant) throw new RangeError(`Unsupported output resolution: ${dpi} DPI.`);
+          const source = state.paperStock === "kraft"
+            ? variant?.kraftData ?? asset.kraftData
+            : variant?.data ?? asset.data;
+          image.setAttribute("href", source);
+        });
+        return clone;
+      }
+      function createSvgBlob(dpi = previewResolution) {
+        const clone = createArtworkForResolution(dpi);
         const source = `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(clone)}`;
         return new Blob([source], { type: "image/svg+xml;charset=utf-8" });
       }
@@ -803,11 +925,36 @@
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         showNotice(t(noticeKey, values));
       }
+      function selectedExportResolution() {
+        return Number($("#exportDpi").value);
+      }
+      function reportExportPreparationError(error) {
+        const message = error?.message || String(error);
+        if (message === t("imageResolutionPreparing")) {
+          showNotice(message, "warning");
+        } else {
+          showNotice(t("printPreparationFailed", { error: message }), "error");
+        }
+      }
+      function downloadSelectedSvg() {
+        try {
+          downloadSvg(createSvgBlob(selectedExportResolution()));
+        } catch (error) {
+          reportExportPreparationError(error);
+        }
+      }
       function closeExportMenu() {
         $("#exportMenu").open = false;
       }
       async function shareSvg() {
-        const blob = createSvgBlob();
+        let blob;
+        try {
+          blob = createSvgBlob(selectedExportResolution());
+        } catch (error) {
+          reportExportPreparationError(error);
+          closeExportMenu();
+          return;
+        }
         if (typeof File !== "function") {
           closeExportMenu();
           downloadSvg(blob, "shareUnavailableDownload");
@@ -853,7 +1000,6 @@
             return;
           }
         }
-
         try {
           await navigator.share(shareData);
           closeExportMenu();
@@ -866,6 +1012,29 @@
           downloadSvg(blob, "shareFailedDownload", {
             error: error?.message || String(error)
           });
+        }
+      }
+      function printSelectedArtwork() {
+        let printArtwork;
+        try {
+          printArtwork = createArtworkForResolution(selectedExportResolution());
+        } catch (error) {
+          reportExportPreparationError(error);
+          closeExportMenu();
+          return;
+        }
+        const currentArtwork = $("#artwork");
+        const restoreArtwork = () => {
+          if (printArtwork.isConnected) printArtwork.replaceWith(currentArtwork);
+        };
+        window.addEventListener("afterprint", restoreArtwork, { once: true });
+        currentArtwork.replaceWith(printArtwork);
+        try {
+          window.print();
+        } catch (error) {
+          window.removeEventListener("afterprint", restoreArtwork);
+          restoreArtwork();
+          showNotice(t("printPreparationFailed", { error: error.message || String(error) }), "error");
         }
       }
       function setSize(length, width = 60) {
@@ -1118,9 +1287,9 @@
       document.addEventListener("craftwr:language-storage-error", () => {
         showNotice(t("languagePreferenceNotSaved"), "warning");
       });
-      $("#downloadButton").addEventListener("click", () => downloadSvg());
+      $("#downloadButton").addEventListener("click", downloadSelectedSvg);
       $("#shareSvgButton").addEventListener("click", () => { void shareSvg(); });
-      $("#printButton").addEventListener("click", () => window.print());
+      $("#printButton").addEventListener("click", printSelectedArtwork);
       const exportMenu = $("#exportMenu");
       exportMenu.addEventListener("click", event => {
         const option = event.target.closest(".export-option");

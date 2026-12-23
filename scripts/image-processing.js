@@ -192,6 +192,45 @@
     });
   }
 
+  async function createRasterVariants(source, physicalSizeCm, resolutions = [150, 300, 600]) {
+    if (typeof source !== "string" || !source.startsWith("data:image/") ||
+        !Number.isFinite(physicalSizeCm) || physicalSizeCm <= 0 ||
+        !Array.isArray(resolutions) || resolutions.some(dpi =>
+          !Number.isInteger(dpi) || dpi < 1 || dpi > 2400
+        )) {
+      throw new TypeError("Expected an image data URL, a positive physical size, and valid DPI values.");
+    }
+
+    const image = await loadImage(source);
+    const longestSourceSide = Math.max(image.naturalWidth, image.naturalHeight);
+    const variants = {};
+    for (const dpi of resolutions) {
+      const maxDimension = Math.max(1, Math.ceil(physicalSizeCm * dpi / 2.54));
+      const scale = Math.min(1, maxDimension / longestSourceSide);
+      const width = Math.max(1, Math.round(image.naturalWidth * scale));
+      const height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) throw new Error("Could not create an image variant canvas.");
+      context.drawImage(image, 0, 0, width, height);
+      const data = canvas.toDataURL("image/png");
+      const cleaned = removeWhitePixels(context.getImageData(0, 0, width, height));
+      const output = context.createImageData(width, height);
+      output.data.set(cleaned.data);
+      context.putImageData(output, 0, 0);
+      variants[dpi] = {
+        data,
+        kraftData: canvas.toDataURL("image/png"),
+        width,
+        height
+      };
+      await new Promise(resolve => window.setTimeout(resolve, 0));
+    }
+    return variants;
+  }
+
   function removeWhitePixels(imageData, threshold = 245) {
     const { width, height, data } = imageData;
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
@@ -281,6 +320,7 @@
   }
 
   window.PaperfolkImageProcessing = Object.freeze({
-    findForegroundComponents, previewSplitImage, removeConnectedBackground, removeWhiteFromImage, removeWhitePixels, splitImage
+    createRasterVariants, findForegroundComponents, previewSplitImage, removeConnectedBackground,
+    removeWhiteFromImage, removeWhitePixels, splitImage
   });
 })();

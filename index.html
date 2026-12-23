@@ -198,10 +198,13 @@
     .export-menu-trigger { list-style: none; gap: 9px; }
     .export-menu-trigger::-webkit-details-marker { display: none; }
     .export-menu-list {
-      position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; display: grid; min-width: 168px;
+      position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; display: grid; min-width: 210px;
       gap: 3px; padding: 5px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper);
       box-shadow: 0 8px 24px #18251f24;
     }
+    .export-quality { display: grid; gap: 5px; padding: 7px 8px 8px; color: var(--muted); font-size: 10px; font-weight: 650; }
+    .export-quality select { width: 100%; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); font-size: 11px; }
+    .export-quality small { font-size: 10px; font-weight: 400; }
     .export-option { width: 100%; height: 36px; justify-content: flex-start; padding: 0 10px; border: 0; background: transparent; }
     .export-option:hover, .export-option:focus-visible { background: #f0eee7; }
     .export-option svg { flex: none; }
@@ -406,6 +409,15 @@
           <details class="export-menu" id="exportMenu">
             <summary class="button export-menu-trigger" id="exportMenuTrigger" aria-label="SVG options" data-i18n-aria-label="svgOptions">SVG <span aria-hidden="true">▾</span></summary>
             <div class="export-menu-list" role="group" aria-label="SVG options" data-i18n-aria-label="svgOptions">
+              <label class="export-quality" for="exportDpi">
+                <span data-i18n="outputResolution">Output resolution</span>
+                <select id="exportDpi">
+                  <option value="150" data-i18n="resolution150">150 DPI · smaller file</option>
+                  <option value="300" selected data-i18n="resolution300">300 DPI · recommended</option>
+                  <option value="600" data-i18n="resolution600">600 DPI · fine detail</option>
+                </select>
+                <small data-i18n="previewResolutionNote">Browser preview always uses 300 DPI.</small>
+              </label>
               <button class="button export-option" id="downloadButton" type="button"><span aria-hidden="true">↓</span><span data-i18n="downloadSvg">Download SVG</span></button>
               <button class="button export-option" id="shareSvgButton" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 16.08c-.76 0-1.44.3-1.96.77l-7.12-4.16a3.3 3.3 0 0 0 0-1.38l7.05-4.11A3 3 0 1 0 15 5c0 .23.03.46.08.68L8.03 9.79a3 3 0 1 0 0 4.42l7.12 4.16c-.05.2-.08.41-.08.63A2.93 2.93 0 1 0 18 16.08Z"/></svg><span data-i18n="shareSvgButton">Share SVG</span></button>
               <button class="button export-option" id="printButton" type="button"><span aria-hidden="true">▣</span><span data-i18n="print">Print</span></button>

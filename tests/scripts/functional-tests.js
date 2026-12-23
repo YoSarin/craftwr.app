@@ -48,6 +48,9 @@ describe("Functional | CraftWr.app web app", () => {
     expect(q(".motif-option.selected").dataset.motif).toBe("plain");
     expect(q('[data-motif="plain"] .icon')).toBeNull();
     expect(q("#imageOrder").value).toBe("random");
+    expect(q("#exportDpi").value).toBe("300");
+    expect(q("#exportDpi").options.length).toBe(3);
+    expect(q(".export-quality small").textContent).toBe("Browser preview always uses 300 DPI.");
     expect(q("#palette").hidden).toBeTrue();
     expect(q("#backgroundControls").hidden).toBeTrue();
     expect(app.defaultView.getComputedStyle(q("#paper")).backgroundColor).toBe("rgb(216, 185, 143)");
@@ -64,6 +67,8 @@ describe("Functional | CraftWr.app web app", () => {
     expect(q("[data-i18n='heading']").textContent).toBe("Zabalte to po svém.");
     expect(q("#dimensions").textContent).toBe("60,0 × 100,0 cm · náhled v měřítku");
     expect(q("#zoomOutButton").getAttribute("aria-label")).toBe("Oddálit");
+    expect(q("#exportDpi").options[1].textContent).toBe("300 DPI · doporučeno");
+    expect(q(".export-quality small").textContent).toBe("Náhled v prohlížeči zůstává na 300 DPI.");
 
     q("#paperLength").value = "10";
     q("#paperLength").dispatchEvent(new Event("change", { bubbles: true }));
@@ -197,6 +202,7 @@ describe("Functional | CraftWr.app web app", () => {
     expect(paper.getBoundingClientRect().width).toBeCloseTo(fitWidth, 0);
     expect(q("#zoomOutButton").disabled).toBeTrue();
     expect(q("#zoomOutButton").getAttribute("aria-label")).toBe("Zoom out");
+    expect(q("#exportDpi").options[1].textContent).toBe("300 DPI · recommended");
     q("#fitWidthButton").click();
     expect(q("#zoomLevel").textContent).toBe("100%");
     expect(paper.getBoundingClientRect().width).toBeCloseTo(fitWidth, 0);
@@ -423,7 +429,7 @@ describe("Functional | CraftWr.app web app", () => {
     q('[data-stock="kraft"]').click();
   });
 
-  it("prepares oversized uploads without losing their aspect ratio", async () => {
+  it("keeps a 300 DPI preview and uses the selected resolution for export and print", async () => {
     const canvas = app.createElement("canvas");
     canvas.width = 2200;
     canvas.height = 1100;
@@ -442,6 +448,8 @@ describe("Functional | CraftWr.app web app", () => {
 
     const assetRow = [...app.querySelectorAll(".asset")]
       .find(row => row.querySelector(".asset-info strong").textContent === "large-sticker.png");
+    const largeAssetIndex = [...app.querySelectorAll(".asset")].indexOf(assetRow);
+    const largeImageSelector = `#craftwr-app-image-${largeAssetIndex} image`;
     const sources = [...new Set([...artwork().querySelectorAll("defs image")]
       .map(image => image.getAttribute("href")))];
     let bitmap;
@@ -456,6 +464,52 @@ describe("Functional | CraftWr.app web app", () => {
     expect(bitmap.width).toBeLessThanOrEqual(1800);
     expect(bitmap.height).toBeLessThanOrEqual(1800);
     expect(bitmap.width / bitmap.height).toBeCloseTo(2, 2);
+    expect(bitmap.width).toBe(591);
+    expect(bitmap.height).toBe(296);
+    const previewImageSource = artwork().querySelector(`${largeImageSelector}`).getAttribute("href");
+
+    let downloadUrl = "";
+    spyOn(app.defaultView.HTMLAnchorElement.prototype, "click").and.callFake(function() {
+      downloadUrl = this.href;
+    });
+    q("#exportDpi").value = "150";
+    q("#exportMenu").open = true;
+    q("#downloadButton").click();
+    expect(q("#exportDpi").value).toBe("150");
+    expect(artwork().querySelector(largeImageSelector).getAttribute("href")).toBe(previewImageSource);
+    const exportedSource = await (await fetch(downloadUrl)).text();
+    const exportedSvg = new app.defaultView.DOMParser().parseFromString(exportedSource, "image/svg+xml");
+    const exportedImage = exportedSvg.querySelector(largeImageSelector).getAttribute("href");
+    const exportedBitmap = await createImageBitmap(await (await fetch(exportedImage)).blob());
+    expect(exportedBitmap.width).toBe(296);
+    expect(exportedBitmap.height).toBe(148);
+    app.defaultView.URL.revokeObjectURL(downloadUrl);
+
+    let printImageSource = "";
+    spyOn(app.defaultView, "print").and.callFake(() => {
+      printImageSource = artwork().querySelector(largeImageSelector).getAttribute("href");
+    });
+    q("#exportDpi").value = "600";
+    q("#exportMenu").open = true;
+    q("#printButton").click();
+    const printBitmap = await createImageBitmap(await (await fetch(printImageSource)).blob());
+    expect(printBitmap.width).toBe(1182);
+    expect(printBitmap.height).toBe(591);
+    app.defaultView.dispatchEvent(new Event("afterprint"));
+    expect(artwork().querySelector(largeImageSelector).getAttribute("href")).toBe(previewImageSource);
+
+    q("#globalImageScale").value = "200";
+    q("#globalImageScale").dispatchEvent(new Event("input", { bubbles: true }));
+    await waitFor(() => artwork().querySelector(largeImageSelector).getAttribute("href") !== previewImageSource,
+      "300 DPI preview at increased picture size");
+    const enlargedPreviewSource = artwork().querySelector(largeImageSelector).getAttribute("href");
+    const enlargedPreview = await createImageBitmap(await (await fetch(enlargedPreviewSource)).blob());
+    expect(enlargedPreview.width).toBe(1182);
+    expect(enlargedPreview.height).toBe(591);
+    q("#globalImageScale").value = "100";
+    q("#globalImageScale").dispatchEvent(new Event("input", { bubbles: true }));
+    await waitFor(() => artwork().querySelector(largeImageSelector).getAttribute("href") === previewImageSource,
+      "300 DPI preview at original picture size");
     assetRow.querySelector(".remove-btn").click();
   });
 
