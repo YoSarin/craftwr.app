@@ -619,16 +619,36 @@ describe("Functional | CraftWr.app web app", () => {
     q('[data-motif="christmas"]').click();
   });
 
-  it("provides exact-value number inputs for every slider", () => {
+  it("commits exact slider values only after number input is complete", () => {
     const ranges = [...app.querySelectorAll('input[type="range"]')];
     expect(ranges.length).toBeGreaterThan(0);
     expect(ranges.every(range => range.parentElement.classList.contains("range-number-control"))).toBeTrue();
     expect(ranges.every(range => range.parentElement.querySelector('input[type="number"]'))).toBeTrue();
 
-    q("#pictureSpacing").parentElement.querySelector('input[type="number"]').value = "7.5";
-    q("#pictureSpacing").parentElement.querySelector('input[type="number"]').dispatchEvent(new Event("input", { bubbles: true }));
-    expect(q("#pictureSpacing").value).toBe("7.5");
-    expect(q("#pictureSpacingLabel").textContent).toBe("cm");
+    const range = q("#globalImageScale");
+    range.value = "20";
+    range.dispatchEvent(new Event("input", { bubbles: true }));
+    const number = range.parentElement.querySelector('input[type="number"]');
+    for (const value of ["1", "10", "100"]) {
+      number.value = value;
+      number.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(number.value).toBe(value);
+      expect(range.value).toBe("20");
+    }
+    number.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(range.value).toBe("100");
+    expect(q("#globalImageScaleLabel").textContent).toBe("%");
+
+    number.value = "";
+    number.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(number.value).toBe("100");
+
+    number.value = "999";
+    number.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(number.value).toBe("200");
+    expect(range.value).toBe("200");
+    number.value = "100";
+    number.dispatchEvent(new Event("change", { bubbles: true }));
   });
 
   it("applies global image scale to size and pattern density", () => {
@@ -638,7 +658,7 @@ describe("Functional | CraftWr.app web app", () => {
     const standardWidth = firstWidth();
     const exactScale = q("#globalImageScale").parentElement.querySelector('input[type="number"]');
     exactScale.value = "50";
-    exactScale.dispatchEvent(new Event("input", { bubbles: true }));
+    exactScale.dispatchEvent(new Event("change", { bubbles: true }));
 
     expect(q("#globalImageScale").value).toBe("50");
     expect(q("#globalImageScaleLabel").textContent).toBe("%");
@@ -646,7 +666,7 @@ describe("Functional | CraftWr.app web app", () => {
     expect(count()).toBeGreaterThan(standardCount);
 
     exactScale.value = "100";
-    exactScale.dispatchEvent(new Event("input", { bubbles: true }));
+    exactScale.dispatchEvent(new Event("change", { bubbles: true }));
   });
 
   it("keeps uploaded-picture arrangements when Plain removes the background", () => {
@@ -698,9 +718,9 @@ describe("Functional | CraftWr.app web app", () => {
     const scaleMinNumber = setting("scaleMin").parentElement.querySelector('input[type="number"]');
     const scaleMaxNumber = setting("scaleMax").parentElement.querySelector('input[type="number"]');
     scaleMinNumber.value = "50";
-    scaleMinNumber.dispatchEvent(new Event("input", { bubbles: true }));
+    scaleMinNumber.dispatchEvent(new Event("change", { bubbles: true }));
     scaleMaxNumber.value = "150";
-    scaleMaxNumber.dispatchEvent(new Event("input", { bubbles: true }));
+    scaleMaxNumber.dispatchEvent(new Event("change", { bubbles: true }));
     const renderedWidths = placements()
       .map(image => Number(image.getAttribute("width")));
     expect(new Set(renderedWidths).size).toBeGreaterThan(1);

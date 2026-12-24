@@ -84,10 +84,16 @@
         number.setAttribute("aria-label", t("exactValue", {
           label: range.getAttribute("aria-label") || range.id || t("slider")
         }));
-        number.addEventListener("input", () => {
-          if (number.value === "") return;
+        number.addEventListener("change", () => {
+          if (number.value === "") {
+            number.value = range.value;
+            return;
+          }
           const entered = Number(number.value);
-          if (!Number.isFinite(entered)) return;
+          if (!Number.isFinite(entered)) {
+            number.value = range.value;
+            return;
+          }
           const min = range.min === "" ? 0 : Number(range.min);
           const max = range.max === "" ? 100 : Number(range.max);
           const step = range.step === "any" ? 0 : Number(range.step) || 1;
@@ -96,9 +102,6 @@
           range.value = Number(stepped.toFixed(6));
           number.value = range.value;
           range.dispatchEvent(new Event("input", { bubbles: true }));
-        });
-        number.addEventListener("change", () => {
-          if (number.value === "") number.value = range.value;
         });
         range.addEventListener("input", () => { number.value = range.value; });
         range.parentNode.insertBefore(control, range);
